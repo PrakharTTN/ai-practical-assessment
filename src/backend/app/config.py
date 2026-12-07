@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     # citations before answering.
     rag_top_k: int = 4
     rag_min_score: float = 0.2
+    # Hybrid = dense gate + BM25/dense rank fusion. False = dense ranking only.
+    rag_hybrid_enabled: bool = True
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://localhost:3000",
