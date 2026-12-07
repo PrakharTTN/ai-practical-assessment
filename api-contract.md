@@ -4,6 +4,8 @@ All protected routes require header: `Authorization: Bearer <access_token>`
 
 Error shape: `{ "error": "<code>", "message": "<text>", "details": {} }`
 
+**Ticket access rule (all ticket and comment routes):** a user may access a ticket only if they are an `admin`, the ticket's creator (`created_by`), or its assignee (`assigned_to`). Everyone else receives `404 not_found` (identical to a missing ticket, so ticket existence is not disclosed); list/search results are filtered to accessible tickets. The same rule is enforced for the AI assistant's tools.
+
 ---
 
 ## Endpoint: Health Check
@@ -210,7 +212,7 @@ All fields optional; at least one required. Omit `password` to leave it unchange
 Method: GET  
 Path: `/api/tickets`  
 Purpose: List tickets with optional search/filter  
-Auth: Bearer JWT required
+Auth: Bearer JWT required — returns only tickets the caller can access (admins see all; others see tickets they created or are assigned to)
 
 ### Request
 
@@ -344,7 +346,7 @@ Auth: Bearer JWT required
 ### Error Responses
 
 - `401 unauthorized`
-- `404 not_found` — ticket does not exist
+- `404 not_found` — ticket does not exist, or caller is not an admin, the creator or the assignee
 
 ---
 
@@ -379,7 +381,7 @@ Updated ticket object (without comments list populated on patch response — inc
 ### Error Responses
 
 - `401 unauthorized`
-- `404 not_found` — ticket or assignee not found
+- `404 not_found` — ticket or assignee not found, or caller has no access to the ticket
 - `422 validation_error` — empty body or invalid fields
 
 ---
@@ -428,7 +430,7 @@ Same-status and all other transitions are rejected.
 ```
 
 - `401 unauthorized`
-- `404 not_found`
+- `404 not_found` — ticket not found, or caller has no access to the ticket
 
 ---
 
@@ -467,5 +469,5 @@ Auth: Bearer JWT required
 ### Error Responses
 
 - `401 unauthorized`
-- `404 not_found` — ticket does not exist
+- `404 not_found` — ticket does not exist, or caller has no access to the ticket
 - `422 validation_error` — empty message

@@ -39,6 +39,9 @@ Thumbs.db
 # Logs
 *.log
 
+# Generated vector index (rebuilt by the ingest script)
+data/chroma/
+
 # Database
 *.db
 *.sqlite3
