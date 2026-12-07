@@ -27,11 +27,21 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      # AI assistant: fixed in-container locations (see volumes below)
+      KNOWLEDGE_BASE_DIR: /data/knowledge_base
+      CHROMA_PATH: /data/chroma
     ports:
       - "8000:8000"
     volumes:
       - ./src/backend:/app
       - ./scripts/docker:/scripts:ro
+      # Knowledge pack is read-only: ingestion reads it, nothing may modify it.
+      - ./data/support_assistant_rag_knowledge_base:/data/knowledge_base:ro
+      # Vector index persists across container recreation (named volume, not a host bind mount,
+      # to avoid root-owned files appearing in the checkout).
+      - chroma_data:/data/chroma
+      # Embedding model cache, so the model is downloaded once.
+      - hf_cache:/root/.cache/huggingface
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,3 +65,5 @@ services:
 
 volumes:
   postgres_data:
+  chroma_data:
+  hf_cache:

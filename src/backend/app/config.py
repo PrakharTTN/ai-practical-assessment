@@ -2,8 +2,18 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# src/backend/app/config.py -> repo root is three parents up from this file's directory.
-REPO_ROOT = Path(__file__).resolve().parents[3]
+def _repo_root(config_file: Path) -> Path:
+    """Repo root for a checkout (src/backend/app/config.py -> three levels above ``app/``).
+
+    In Docker the backend is mounted at /app, so the path is only /app/app/config.py and has no
+    such ancestor. Fall back to the topmost directory there; the container uses absolute paths
+    from the environment, so the fallback is never used to locate data.
+    """
+    parents = config_file.resolve().parents
+    return parents[3] if len(parents) > 3 else parents[-1]
+
+
+REPO_ROOT = _repo_root(Path(__file__))
 
 
 def resolve_repo_path(value: str) -> Path:

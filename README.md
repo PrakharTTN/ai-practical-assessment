@@ -59,6 +59,20 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 Verify: http://localhost:8000/api/health · API docs: http://localhost:8000/docs
 
+#### AI assistant knowledge base (RAG)
+
+Build the vector index from the Markdown pack in `data/support_assistant_rag_knowledge_base/`:
+
+```bash
+cd src/backend
+python -m app.services.rag.ingest          # rebuilds only if the pack or embedding model changed
+python -m app.services.rag.ingest --force  # always rebuild
+```
+
+The index is written to `data/chroma/` (git-ignored). The first run downloads the local embedding
+model (`sentence-transformers/all-MiniLM-L6-v2`), so it needs network access once. Paths are set by
+`KNOWLEDGE_BASE_DIR` and `CHROMA_PATH` and resolve from the repo root unless absolute.
+
 ### 3. Frontend
 
 ```bash
@@ -93,6 +107,21 @@ docker compose up --build
 | API health | http://localhost:8000/api/health |
 
 On first startup the backend entrypoint waits for PostgreSQL, runs migrations (`alembic upgrade head`), then seeds (`python -m app.seed`) when the database is empty. A default admin user is created (`admin@admin.com` / `admin`) — see [database/seed-data/README.md](./database/seed-data/README.md). Credentials are documented only; they are not displayed on the login page.
+
+### AI assistant knowledge base in Docker
+
+The backend container sees the knowledge pack at `/data/knowledge_base` (a **read-only** bind mount of
+`data/support_assistant_rag_knowledge_base/`) and keeps the vector index at `/data/chroma` in the named
+volume `chroma_data`. The embedding model is cached in the named volume `hf_cache`, so it is downloaded
+once. Build or refresh the index with:
+
+```bash
+docker compose exec backend python -m app.services.rag.ingest
+```
+
+The index survives `docker compose down` and container recreation. `docker compose down -v` also deletes
+`chroma_data` and `hf_cache`; run the ingest command again afterwards. The Docker index is separate from
+the local `data/chroma/` index by design (a host bind mount would leave root-owned files in the checkout).
 
 ### Rebuild after dependency changes
 
@@ -132,7 +161,7 @@ pytest tests/backend -v
 cd src/frontend && npm test
 ```
 
-See [test-results.md](./test-results.md) for latest run (**45** backend + **14** frontend tests passed).
+See [test-results.md](./test-results.md) for latest run (**109** backend + **14** frontend tests passed).
 
 ## Features
 
