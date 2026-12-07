@@ -9,3 +9,11 @@ python-jose[cryptography]>=3.3.0
 passlib[bcrypt]>=1.7.4
 bcrypt>=4.0.0,<4.1.0
 python-multipart>=0.0.6
+
+# AI assistant — RAG (Phase 2). Pinned: these are used for embeddings and the vector index.
+# torch is the CPU-only build: the default Linux wheel pulls several GB of CUDA libraries that
+# this project does not use. Requires the PyTorch CPU index.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+sentence-transformers==6.3.0
+chromadb==1.5.9

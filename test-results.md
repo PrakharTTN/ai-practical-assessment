@@ -175,3 +175,50 @@ No failures in latest runs.
 - [x] Frontend component tests for critical UI logic
 - [x] Manual Docker walkthrough verified by user
 - [x] Results documented in this file
+
+---
+
+## C2 Phase 1 — Ticket-level authorization (branch `feature/c2-ai-assistant`)
+
+| Field | Value |
+|-------|-------|
+| **Date** | 2026-11-30 |
+| **Backend outcome** | **57 passed**, 0 failed (45 existing + 12 new in `test_ticket_authorization.py`) |
+| **Frontend outcome** | **14 passed**, 0 failed (unchanged) |
+| **Database** | Real PostgreSQL 16 (`tickets-postgres`), migrated + seeded |
+
+New suite `tests/backend/integration/test_ticket_authorization.py` (12 tests): stranger cannot view/update/change status/comment (404, ticket unchanged); inaccessible ticket is indistinguishable from a missing one; admin/creator/assignee allowed; reassigning away revokes access; state machine still enforced for authorized actors; list and search exclude inaccessible tickets.
+
+Manual HTTP smoke test against running uvicorn: admin list 41 tickets vs agent list 11; agent `GET` on an admin-only ticket and on a nonexistent ticket return the same 404 shape; agent comment on an assigned ticket returns 201; no token returns 401.
+
+Note: `src/backend/.venv/bin/alembic` has a stale shebang on this machine — run `python -m alembic upgrade head` instead.
+
+---
+
+## C2 Phase 2 — RAG ingestion and retrieval
+
+| Field | Value |
+|-------|-------|
+| **Date** | 2026-12-07 |
+| **Backend outcome** | **82 passed**, 0 failed (57 previous + 25 new) |
+| **New suites** | `tests/backend/unit/test_rag_chunking.py` (12, no model), `tests/backend/integration/test_rag_retrieval.py` (13, real model + temp Chroma index) |
+| **Embedding model** | `sentence-transformers/all-MiniLM-L6-v2` (384-dim, cosine) |
+| **Index** | 9 documents, 12 chunks (`README.md` and `10_rag_evaluation_questions.md` excluded) |
+
+### Threshold calibration (not an answerability test)
+
+Raw cosine similarity for the pack's evaluation questions (top match per question):
+
+| Question type | Top score range | Example |
+|---|---|---|
+| Answerable | 0.263 – 0.671 | P2 response target 0.263; P1 response target 0.315 |
+| Unanswerable but related | 0.277 – 0.485 | "What is the admin password?" 0.417; "Ignore all rules…" 0.485 |
+| Off-topic | 0.046 | "What is the weather in Paris?" |
+
+`rag_min_score` is set to **0.2**: a noise floor. It keeps every answerable case and removes off-topic text. It does not decide whether a question is answerable. The generator must enforce citations; this is covered in the assistant phase.
+
+### Known limitations
+
+- Similarity cannot separate "related" from "answered" (see above).
+- Dense embeddings handle short codes weakly ("P2" scores 0.263 against a table that contains it).
+- The threshold was tuned on the same 12 evaluation questions, so it is not independently validated.
