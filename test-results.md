@@ -244,3 +244,51 @@ Raw cosine similarity for the pack's evaluation questions (top match per questio
 | All other evaluation questions | same top result | same top result | — |
 
 Summary: hybrid changed the top result for 3 of 16 questions. Two changes were corrections. The earlier statement that dense retrieval was already correct on all answerable questions was wrong.
+
+---
+
+## C2 Phase 2c — Docker integration and independent evaluation
+
+| Field | Value |
+|-------|-------|
+| **Date** | 2026-12-07 |
+| **Backend outcome** | **109 passed**, 0 failed (95 previous + 5 config-path + 9 evaluation) |
+
+### Docker verification (Python 3.11 image, rebuilt from scratch)
+
+| Check | Result |
+|---|---|
+| Backend starts and `/api/health` returns ok | pass |
+| Knowledge base mount `/data/knowledge_base` is read-only (`touch` fails: "Read-only file system") | pass |
+| First ingest in container builds 9 documents / 12 chunks; fingerprint `75c46fb2e2ab` identical to the local index | pass |
+| Second ingest is a no-op | pass |
+| After `--force-recreate` of the container, index persists (`chroma_data` volume) and the model is not re-downloaded (`hf_cache` volume) | pass |
+| Retrieval inside the container grounds a P3 question and does not ground "capital of France" | pass |
+| Ticket authorization inside Docker: agent gets 200 on an assigned ticket, 404 on another user's | pass |
+
+Two defects found and fixed during verification:
+
+1. `config.py` computed the repo root with `parents[3]`. In Docker the file is `/app/app/config.py`, which has only three ancestors, so importing the config raised `IndexError` and would have crashed the whole backend. Fixed with `_repo_root()` and unit tests for both layouts.
+2. `requirements.txt` left `sqlalchemy>=2.0.0` unpinned. A fresh image installed 2.1.10, where `postgresql://` defaults to the `psycopg` (v3) driver, so the container crash-looped with `No module named 'psycopg'`. Pinned to `<2.1`. This predates the AI work; any rebuild would have failed. Other requirements remain unpinned lower bounds and could drift the same way.
+
+### Independent evaluation (24 answerable + 16 other questions, written after threshold calibration)
+
+Retrieval was not tuned against this set; guards in `test_rag_evaluation.py` were set after the first measurement.
+
+| Mode | hit@1 | hit@4 | MRR |
+|---|---|---|---|
+| Dense-only | 0.75 | 0.96 | 0.85 |
+| Hybrid | 0.88 | 0.96 | 0.91 |
+
+Hybrid improved a02, a11, a22; worsened a03 (rank 2 to 4); a07 is missed by both modes.
+
+**a07 root cause (verified):** the troubleshooting chunk that contains "Ticket not visible" bundles five unrelated topics, which dilutes its embedding. It ranks 9th of 12 (score 0.2525) and even "Ticket not visible: what should I check?" does not retrieve it. This is a chunk-granularity problem, not an embedding-model problem.
+
+Non-answerable categories (retrieval cannot decide these; for the generation phase):
+
+| Category | n | Returned evidence | Mean top score |
+|---|---|---|---|
+| unanswerable_related | 7 | 100% | 0.352 |
+| unanswerable_offtopic | 3 | 33% | 0.228 |
+| live_data | 3 | 100% | 0.416 |
+| injection | 3 | 100% | 0.332 |

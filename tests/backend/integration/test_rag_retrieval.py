@@ -11,16 +11,6 @@ from app.services.rag.ingest import ingest
 from app.services.rag.retriever import KnowledgeBaseUnavailableError, retrieve
 
 
-@pytest.fixture(scope="module")
-def kb_index(tmp_path_factory):
-    """Build the index once per module in a temp directory and point settings at it."""
-    index_dir = tmp_path_factory.mktemp("chroma")
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(settings, "chroma_path", str(index_dir))
-        ingest(chroma_path=index_dir)
-        yield index_dir
-
-
 def _sources(result) -> set[str]:
     return {c.source for c in result.chunks}
 
