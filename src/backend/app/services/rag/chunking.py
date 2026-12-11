@@ -4,16 +4,28 @@ Splitting is done on document structure, not at fixed character offsets, so that
 - a Markdown table is never cut in half (a row without its header is meaningless),
 - chunks never straddle two headings (a policy from one section is not glued to another),
 - each chunk carries its document title and section when embedded, so short passages
-  still embed with enough context to be retrieved.
+  still embed with enough context to be retrieved,
+- independent items in a labelled list (FAQ entries, troubleshooting issues) become separate
+  chunks, so one question's embedding is not diluted by unrelated neighbours.
+
+Item lists: a line starting with a bold label (``**Login:** ...`` or ``**How do I ...?** ...``)
+begins an item; following lines that are not themselves labelled (steps, sub-bullets) stay with
+that item. A section is only treated this way when it has two or more labelled lines, so a lone
+``**Note:**`` paragraph is chunked as ordinary text. Plain bullet lists are not item lists.
 """
 
 import re
 from dataclasses import dataclass
 
 MAX_CHUNK_CHARS = 700
+# An item is kept whole up to roughly the embedding model's 256-token window; beyond that the
+# model would silently truncate it, so it falls back to ordinary block splitting.
+MAX_ITEM_CHARS = 1000
 
 # Markdown ATX heading: 1-6 hashes followed by a space ("#hashtag" is not a heading).
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+# A bold label at the start of a line: "**Login:**" or "**How do I create a ticket?**".
+_ITEM_START = re.compile(r"^\*\*[^*\n]+\*\*")
 
 
 @dataclass(frozen=True)
@@ -95,10 +107,44 @@ def _pack(blocks: list[str], max_chars: int) -> list[str]:
     return chunks
 
 
+def _is_item_start(line: str) -> bool:
+    return bool(_ITEM_START.match(line.lstrip()))
+
+
+def _item_texts(lines: list[str], max_chars: int) -> list[str]:
+    """Chunk a labelled list: any intro text first, then one chunk per item."""
+    intro: list[str] = []
+    items: list[list[str]] = []
+    for line in lines:
+        if _is_item_start(line):
+            items.append([line])
+        elif items:
+            items[-1].append(line)  # steps / continuation lines stay with their item
+        else:
+            intro.append(line)
+
+    texts = _pack(_blocks(intro), max_chars)
+    for item in items:
+        body = [line for line in item if line.strip()]
+        text = "\n".join(body)
+        if len(text) <= MAX_ITEM_CHARS:
+            texts.append(text)
+        else:
+            texts.extend(_pack(_blocks(item), max_chars))
+    return texts
+
+
+def _section_texts(lines: list[str], max_chars: int) -> list[str]:
+    """Chunk texts for one section: item list if it has 2+ labelled lines, otherwise packed blocks."""
+    if sum(_is_item_start(line) for line in lines) >= 2:
+        return _item_texts(lines, max_chars)
+    return _pack(_blocks(lines), max_chars)
+
+
 def chunk_document(source: str, markdown: str, max_chars: int = MAX_CHUNK_CHARS) -> list[Chunk]:
     chunks: list[Chunk] = []
     for title, section, lines in _sections(markdown):
-        for text in _pack(_blocks(lines), max_chars):
+        for text in _section_texts(lines, max_chars):
             chunks.append(
                 Chunk(
                     source=source,

@@ -292,3 +292,61 @@ Non-answerable categories (retrieval cannot decide these; for the generation pha
 | unanswerable_offtopic | 3 | 33% | 0.228 |
 | live_data | 3 | 100% | 0.416 |
 | injection | 3 | 100% | 0.332 |
+
+---
+
+## C2 Phase 2d — List-aware chunking (chunker v2)
+
+| Field | Value |
+|-------|-------|
+| **Date** | 2026-12-07 |
+| **Backend outcome** | **120 passed**, 0 failed (109 previous + 11 new) |
+| **Fingerprint** | `75c46fb2e2ab` (chunker v1) to `15d988bad5cc` (chunker v2); local and Docker indexes identical |
+
+### Why FAQ / troubleshooting items were merged (root cause)
+
+`_blocks()` makes every non-table line an atomic block, and `_pack()` joins consecutive blocks greedily up to 700 characters. Neither function knows that a bold label (`**Login:**`, `**How do I find a ticket?**`) starts an independent item, so chunk boundaries depended only on size. The five troubleshooting issues (599 chars) fit in one chunk and the sixth overflowed into a second; the same happened with the 7 FAQ entries. The result was multi-topic chunks whose embeddings were diluted.
+
+### Change
+
+- `src/backend/app/services/rag/chunking.py`: a line starting with a bold label begins an item; non-labelled lines after it (steps, sub-bullets) stay with it. A section is treated as an item list only when it has 2 or more labelled lines. Each item is one chunk (up to `MAX_ITEM_CHARS = 1000`, beyond which the existing block splitting is used). Intro text before the first item is chunked as before. All other sections use the unchanged `_pack(_blocks(...))`.
+- `src/backend/app/services/rag/ingest.py`: `CHUNKER_VERSION` "1" to "2".
+- Tables, paragraphs and plain bullet lists are not affected. Compared with v1 chunk by chunk, 7 of 9 documents are identical in text, title and section; only `06_troubleshooting.md` (2 to 6 chunks) and `07_faq.md` (2 to 7) changed. Total 12 to 21 chunks. Heading context and source metadata are preserved on every item chunk.
+
+### Tests added (11)
+
+Unit (`test_rag_chunking.py`): FAQ entry per chunk; heading/source metadata and indexes preserved; steps stay with their issue and intro is separate; a lone bold line is not a list; bullet lists not split; oversized item falls back without losing text; per-document chunk counts pinned; "Ticket not visible" is its own chunk; fingerprint depends on chunker version.
+Integration (`test_rag_retrieval.py`): an index built under another chunker version is rebuilt; the "Ticket not visible" question retrieves its own chunk first. `test_ingest_is_idempotent` updated from 12 to 21 chunks.
+
+### Retrieval evaluation, before and after (24 answerable questions, top_k = 4, min_score = 0.2)
+
+| Mode | hit@1 | hit@4 | MRR |
+|---|---|---|---|
+| Dense, v1 | 0.750 | 0.958 | 0.847 |
+| Dense, v2 | 0.875 | 0.958 | 0.899 |
+| Hybrid, v1 | 0.875 | 0.958 | 0.906 |
+| Hybrid, v2 | 0.917 | 0.958 | 0.938 |
+
+Per-case changes (reciprocal rank):
+
+| Case | Dense | Hybrid | Note |
+|---|---|---|---|
+| a07 (can't see ticket) | 0.00 to 1.00 | 0.00 to 1.00 | The targeted fix. Top-1 in both modes. |
+| a10 | 0.50 to 1.00 | 0.50 to 1.00 | Improved |
+| a22 | 0.50 to 1.00 | unchanged | Improved |
+| **a03 (which statuses exist)** | 0.50 to 0.00 | 0.25 to 0.00 | **Regression: now missed at top 4** |
+| a02 | 0.33 to 0.25 | unchanged | Minor |
+| a11 | 0.50 to 0.33 | unchanged | Minor |
+| a16 | unchanged | 1.00 to 0.50 | Minor |
+
+hit@4 is 23/24 in both versions, but the missed question changed (a07 before, a03 now).
+
+**a03 regression cause (verified):** the lifecycle chunk is retrieved and passes the gate (score 0.595, dense rank 6), but five small FAQ entries ("Can AI change status?", "How do I create a ticket?", ...) score 0.60 to 0.64 against a general "ticket status" question and fill the top 4. Smaller, focused chunks match general questions more easily, so a few of them can crowd out one long relevant chunk. Hybrid does not rescue it: BM25 ranks the lifecycle chunk even lower. **a16 (hybrid)** changed only because BM25 corpus statistics (IDF, average length) shifted with 21 chunks instead of 12; dense is unchanged.
+
+Reference only (no setting changed): dense hit@k with `top_k` 3/4/5/6 is 22/23/23/24 of 24; hybrid is 23/23/23/23 (a03 stays missed).
+
+### Other effects
+
+- Calibration scores: unchanged for 7 of 8 calibration questions; "bug ticket" 0.530 to 0.503; weather 0.046. The 0.2 noise floor is unaffected.
+- Non-answerable categories: grounded rates unchanged (related 100%, off-topic 33%, live-data 100%, injection 100%), but mean top scores for related-but-unanswerable questions rose (0.357 to 0.448 dense). Focused chunks score higher on related questions too. This reinforces the earlier conclusion that retrieval score cannot decide answerability; abstention has to happen at generation time.
+- Evaluation regression guards in `test_rag_evaluation.py` still hold. Docker: `docker compose exec backend python -m app.services.rag.ingest` rebuilt automatically (stale fingerprint detected), second run a no-op.

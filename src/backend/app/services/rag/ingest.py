@@ -26,7 +26,9 @@ from app.services.rag.vector_store import (
 )
 
 # Bump when chunking rules change, so existing indexes are rebuilt.
-CHUNKER_VERSION = "1"
+# 1: structure-aware blocks packed to 700 chars.
+# 2: labelled lists (FAQ entries, troubleshooting issues) become one chunk per item.
+CHUNKER_VERSION = "2"
 
 # The pack's own README and its evaluation-question file are not knowledge:
 # - README.md describes the pack; it is not policy.

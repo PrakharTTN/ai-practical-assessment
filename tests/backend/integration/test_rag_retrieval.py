@@ -26,7 +26,9 @@ def test_ingest_is_idempotent(tmp_path, monkeypatch):
     assert second.rebuilt is False
     assert second.fingerprint == first.fingerprint
     assert first.document_count == 9
-    assert first.chunk_count == second.chunk_count == 12
+    # 21 chunks since chunker v2: the FAQ (7 entries) and troubleshooting guide (6 issues) are
+    # chunked per item. Under v1 this was 12.
+    assert first.chunk_count == second.chunk_count == 21
 
 
 def test_ingest_force_rebuilds(tmp_path, monkeypatch):
@@ -133,3 +135,24 @@ def test_every_returned_chunk_passes_the_dense_noise_floor(kb_index):
     ]:
         result = retrieve(question, hybrid=True)
         assert all(c.score >= settings.rag_min_score for c in result.chunks), question
+
+
+def test_changing_the_chunker_version_triggers_a_rebuild(tmp_path, monkeypatch):
+    """An index built under an older chunker is detected as stale by the fingerprint."""
+    from app.services.rag import ingest as ingest_module
+
+    monkeypatch.setattr(settings, "chroma_path", str(tmp_path))
+    monkeypatch.setattr(ingest_module, "CHUNKER_VERSION", "1")
+    old = ingest(chroma_path=tmp_path)
+    assert ingest(chroma_path=tmp_path).rebuilt is False  # stable while the version is unchanged
+
+    monkeypatch.setattr(ingest_module, "CHUNKER_VERSION", "2")
+    new = ingest(chroma_path=tmp_path)
+    assert new.rebuilt is True
+    assert new.fingerprint != old.fingerprint
+
+
+def test_troubleshooting_visibility_question_retrieves_its_own_chunk(kb_index):
+    result = retrieve("Ticket not visible: what should I check?", hybrid=True)
+    assert result.chunks[0].source == "06_troubleshooting.md"
+    assert result.chunks[0].text.startswith("**Ticket not visible:**")

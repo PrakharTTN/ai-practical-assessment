@@ -161,7 +161,7 @@ pytest tests/backend -v
 cd src/frontend && npm test
 ```
 
-See [test-results.md](./test-results.md) for latest run (**109** backend + **14** frontend tests passed).
+See [test-results.md](./test-results.md) for latest run (**120** backend + **14** frontend tests passed).
 
 ## Features
 
