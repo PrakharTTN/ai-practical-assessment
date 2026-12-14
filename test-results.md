@@ -433,3 +433,5 @@ Breakdown of the 44 new backend tests: `tests/backend/unit/test_grounded_answer.
 - `gemini-2.0-flash` and `gemini-2.5-flash` / `-flash-lite` return HTTP 404: "no longer available to new users". The default was changed to `gemini-3.5-flash`, which responds.
 - Through `POST /api/assistant/ask`: the ticket-visibility question returns `grounded` citing `06_troubleshooting.md:1`; the weather question returns `no_evidence` without a model call; "How do I reset a user's password?" is declined by the model itself (`insufficient`).
 - This is one smoke check, not an evaluation. The real-model results across the 40-case eval set have not been measured yet.
+
+- Model switched to `gemini-3.5-flash-lite` (lightest current model; free tier). Same three smoke questions give the same outcomes.

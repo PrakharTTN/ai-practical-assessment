@@ -32,7 +32,7 @@ services:
       CHROMA_PATH: /data/chroma
       # Gemini key comes from the host .env (never committed); empty means assistant calls fail safely.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     ports:
       - "8000:8000"
     volumes:
