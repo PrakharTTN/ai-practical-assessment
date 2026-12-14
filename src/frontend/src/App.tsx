@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AdminRoute } from "./components/AdminRoute";
 import { Layout } from "./components/Layout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AssistantPage } from "./pages/AssistantPage";
 import { CreateTicketPage } from "./pages/CreateTicketPage";
 import { LoginPage } from "./pages/LoginPage";
 import { TicketDetailPage } from "./pages/TicketDetailPage";
@@ -18,6 +19,7 @@ export function App() {
             <Route path="/tickets" element={<TicketListPage />} />
             <Route path="/tickets/new" element={<CreateTicketPage />} />
             <Route path="/tickets/:id" element={<TicketDetailPage />} />
+            <Route path="/assistant" element={<AssistantPage />} />
             <Route element={<AdminRoute />}>
               <Route path="/users" element={<UsersPage />} />
             </Route>

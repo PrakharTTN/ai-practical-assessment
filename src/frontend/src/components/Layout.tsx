@@ -40,6 +40,9 @@ export function Layout() {
           <NavLink to="/tickets/new" className={navClass}>
             New Ticket
           </NavLink>
+          <NavLink to="/assistant" className={navClass}>
+            Assistant
+          </NavLink>
           {isAdmin && (
             <NavLink to="/users" className={navClass}>
               Team

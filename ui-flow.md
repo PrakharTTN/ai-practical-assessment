@@ -90,12 +90,22 @@
 /tickets                  TicketListPage (protected)
 /tickets/new              CreateTicketPage (protected)
 /tickets/:id              TicketDetailPage (protected)
+/assistant                AssistantPage (protected)
 /users                    UsersPage (protected, admin only)
 /                         → redirect /tickets
 ```
 
 ## Layout (protected)
 
-Sticky header: **Support Desk** brand | Tickets | New Ticket | Team *(admin)* | user chip (name + role) | Sign out
+Sticky header: **Support Desk** brand | Tickets | New Ticket | Assistant | Team *(admin)* | user chip (name + role) | Sign out
 
 App shell uses card-based panels, data tables, and consistent styling with the login page (gradient background, rounded panels, focus states).
+
+## Knowledge Assistant Flow
+
+1. Nav link **Assistant** → `/assistant`
+2. Empty state offers starter questions (including one off-topic and one related-but-unanswerable question for checking abstention)
+3. User types a question (Enter sends, Shift+Enter adds a line) → `POST /api/assistant/ask`
+4. The reply shows, in order: the answer with a status badge (Grounded / Partially answered / Not enough evidence), a notice if no answer is available (no Gemini key, model unreachable, unusable reply), the retrieval settings used, and every retrieved chunk with its id, section, similarity and keyword scores. Chunks the backend accepted as citations are marked **Cited**
+5. Each question is answered independently. There is no conversation memory yet, and answers never use live ticket data
+6. API failures (for example the index not built) appear as an error message in the thread

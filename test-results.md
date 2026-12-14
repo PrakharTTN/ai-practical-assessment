@@ -395,3 +395,35 @@ The harness reads the default `top_k` from settings. Setting `settings.rag_top_k
 ### Decision (2026-12-14)
 
 The user accepted the a03 miss under the default hybrid mode and chose to proceed to the Gemini phase. The Gemini layer will abstain on this question. Since abstention is decided at generation time, this is the correct fallback, but it is a known retrieval gap; revisit if the evaluation later shows it matters in practice.
+
+---
+
+## C2 Phase 3 — Gemini answer service, assistant API, and chat UI
+
+| Field | Value |
+|-------|-------|
+| **Backend outcome** | **165 passed**, 0 failed (121 previous + 44 new) |
+| **Frontend outcome** | **23 passed** (14 previous + 9 for `AssistantPage`); `tsc -b --noEmit` clean |
+| **Live Gemini call** | **Not run.** No `GEMINI_API_KEY` was available. Everything that touches the model is tested with a fake client. |
+
+Breakdown of the 44 new backend tests: `tests/backend/unit/test_grounded_answer.py` (26: answer statuses, citation validation, malformed replies, client error handling), `tests/backend/integration/test_grounded_answer.py` (4: real retriever with a fake model), `tests/backend/integration/test_assistant_api.py` (13: auth, validation, evidence, each answer outcome, 503), and 1 `chunk_id` test in `test_rag_retrieval.py`.
+
+### Gemini answer service (`src/backend/app/services/assistant/`)
+
+- `gemini_client.py`: the only module importing the SDK (`google-genai==3.9.0`, pinned). Key from `GEMINI_API_KEY` via settings; temperature 0; JSON output with a response schema; every failure raised as `LLMUnavailableError` with the HTTP status or exception class only (no key, no message body).
+- `grounded_answer.py`: retrieval gate (no evidence means no model call), prompt with chunk ids, parse into `ModelAnswer` (malformed raises `MalformedLLMResponseError`), then backend validation: `grounded`/`partial` need an answer and at least one citation, and every cited id must be one of the retrieved chunk ids; any bad id rejects the whole answer and substitutes a fixed abstention message.
+- `ask.py`: orchestrates retrieval plus answer for the API; retrieval always runs, and a missing or failing model yields `answer: null` with an `answer_error`, never a failed request.
+- `EvidenceChunk` gained `chunk_id` (`"<source>:<index>"`) so citations can be checked.
+- Known limit: validation proves a citation points at a retrieved chunk, not that the chunk supports the sentence.
+
+### Assistant API and chat page
+
+- `POST /api/assistant/ask` (JWT, any authenticated user); contract in `api-contract.md`.
+- `/assistant` page with starter questions, answer status badge, retrieval settings, and every retrieved chunk with similarity and keyword scores; cited chunks are marked. Documented in `ui-flow.md`.
+- Verified against the Docker stack: no token gives 401; the agent user gets evidence with `llm_not_configured`; the weather question returns no evidence and the abstention without needing a key.
+
+### Environment notes
+
+- The `tickets-postgres` container had been stopped for 2 days and was restarted with `docker start`.
+- The backend image was rebuilt to include the SDK (`google-genai` 3.9.0 confirmed inside the container); the Chroma index volume survived (fingerprint `15d988bad5cc`).
+- A frontend test bug found and fixed while writing the tests: a `beforeEach` that returned the mock made Vitest call it as a cleanup function.

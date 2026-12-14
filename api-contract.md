@@ -471,3 +471,53 @@ Auth: Bearer JWT required
 - `401 unauthorized`
 - `404 not_found` — ticket does not exist, or caller has no access to the ticket
 - `422 validation_error` — empty message
+
+---
+
+## Endpoint: Ask the Knowledge Assistant
+
+`POST /api/assistant/ask` — JWT required (any authenticated user). Reads only the synthetic support knowledge base; it does not read or change tickets.
+
+### Request
+
+```json
+{ "question": "A user says they can't see their ticket. What should I check?" }
+```
+
+### Response `200`
+
+```json
+{
+  "question": "A user says they can't see their ticket. What should I check?",
+  "retrieval": { "mode": "hybrid", "top_k": 6, "min_score": 0.2 },
+  "evidence_found": true,
+  "evidence": [
+    {
+      "chunk_id": "06_troubleshooting.md:1",
+      "source": "06_troubleshooting.md",
+      "section": "Troubleshooting Guide",
+      "text": "**Ticket not visible:** ...",
+      "score": 0.5905,
+      "keyword_score": 2.59
+    }
+  ],
+  "answer": {
+    "status": "grounded",
+    "answer": "...",
+    "citations": ["06_troubleshooting.md:1"],
+    "reason": null
+  },
+  "answer_error": null
+}
+```
+
+- `evidence` — chunks that passed the dense similarity floor, best first (at most `top_k`). Always returned, even when no model is available.
+- `answer.status` — `grounded`, `partial` or `insufficient`. `citations` are chunk ids validated against `evidence`; the backend rejects any answer that cites a chunk that was not retrieved.
+- `answer.reason` — set when the model's reply was replaced by a fixed abstention: `no_evidence` (nothing passed the floor, model not called), `invalid_citation`, `no_citations`, `empty_answer`.
+- `answer` is `null` and `answer_error` is set when no model answer is available: `llm_not_configured` (no `GEMINI_API_KEY`), `llm_unavailable` (network, quota, timeout), `malformed_response` (reply was not the expected JSON).
+
+### Error Responses
+
+- `401 unauthorized`
+- `422 validation_error` — `question` missing, blank, or longer than 1000 characters
+- `503 knowledge_base_unavailable` — the index has not been built (`python -m app.services.rag.ingest`)
