@@ -427,3 +427,9 @@ Breakdown of the 44 new backend tests: `tests/backend/unit/test_grounded_answer.
 - The `tickets-postgres` container had been stopped for 2 days and was restarted with `docker start`.
 - The backend image was rebuilt to include the SDK (`google-genai` 3.9.0 confirmed inside the container); the Chroma index volume survived (fingerprint `15d988bad5cc`).
 - A frontend test bug found and fixed while writing the tests: a `beforeEach` that returned the mock made Vitest call it as a cleanup function.
+
+### Live smoke test (first real Gemini call)
+
+- `gemini-2.0-flash` and `gemini-2.5-flash` / `-flash-lite` return HTTP 404: "no longer available to new users". The default was changed to `gemini-3.5-flash`, which responds.
+- Through `POST /api/assistant/ask`: the ticket-visibility question returns `grounded` citing `06_troubleshooting.md:1`; the weather question returns `no_evidence` without a model call; "How do I reset a user's password?" is declined by the model itself (`insufficient`).
+- This is one smoke check, not an evaluation. The real-model results across the 40-case eval set have not been measured yet.

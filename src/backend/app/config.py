@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
     # AI assistant — empty key means the assistant reports "LLM unavailable" instead of crashing.
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.5-flash"
     gemini_timeout_ms: int = 20000
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     knowledge_base_dir: str = "data/support_assistant_rag_knowledge_base"
