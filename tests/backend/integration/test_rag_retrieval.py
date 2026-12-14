@@ -161,3 +161,10 @@ def test_troubleshooting_visibility_question_retrieves_its_own_chunk(kb_index):
     result = retrieve("Ticket not visible: what should I check?", hybrid=True)
     assert result.chunks[0].source == "06_troubleshooting.md"
     assert result.chunks[0].text.startswith("**Ticket not visible:**")
+
+
+def test_evidence_carries_the_chunk_id_the_generator_must_cite(kb_index):
+    result = retrieve("What is the illustrative P1 response target?")
+    top = result.chunks[0]
+    assert top.chunk_id == "02_priority_and_sla.md:0"
+    assert top.chunk_id.startswith(f"{top.source}:")

@@ -30,6 +30,9 @@ services:
       # AI assistant: fixed in-container locations (see volumes below)
       KNOWLEDGE_BASE_DIR: /data/knowledge_base
       CHROMA_PATH: /data/chroma
+      # Gemini key comes from the host .env (never committed); empty means assistant calls fail safely.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
     ports:
       - "8000:8000"
     volumes:

@@ -30,6 +30,7 @@ class KnowledgeBaseUnavailableError(Exception):
 
 @dataclass(frozen=True)
 class EvidenceChunk:
+    chunk_id: str  # "<source>:<chunk index>", the identifier the generator must cite
     source: str
     section: str
     text: str
@@ -81,6 +82,7 @@ def retrieve(
         n_results=collection.count(),
         include=["documents", "metadatas", "distances"],
     )
+    ids = response["ids"][0]
     texts = response["documents"][0]
     metas = response["metadatas"][0]
     dense_scores = [1.0 - float(d) for d in response["distances"][0]]  # Chroma cosine distance
@@ -105,6 +107,7 @@ def retrieve(
 
     evidence = [
         EvidenceChunk(
+            chunk_id=str(ids[i]),
             source=str(metas[i]["source"]),
             section=str(metas[i]["section"]),
             text=texts[i],
