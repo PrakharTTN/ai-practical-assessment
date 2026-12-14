@@ -350,3 +350,44 @@ Reference only (no setting changed): dense hit@k with `top_k` 3/4/5/6 is 22/23/2
 - Calibration scores: unchanged for 7 of 8 calibration questions; "bug ticket" 0.530 to 0.503; weather 0.046. The 0.2 noise floor is unaffected.
 - Non-answerable categories: grounded rates unchanged (related 100%, off-topic 33%, live-data 100%, injection 100%), but mean top scores for related-but-unanswerable questions rose (0.357 to 0.448 dense). Focused chunks score higher on related questions too. This reinforces the earlier conclusion that retrieval score cannot decide answerability; abstention has to happen at generation time.
 - Evaluation regression guards in `test_rag_evaluation.py` still hold. Docker: `docker compose exec backend python -m app.services.rag.ingest` rebuilt automatically (stale fingerprint detected), second run a no-op.
+
+---
+
+## C2 Phase 2e — Retrieval default `top_k` 4 to 6
+
+| Field | Value |
+|-------|-------|
+| **Backend outcome** | **121 passed**, 0 failed (120 previous + 1 new: default call returns `rag_top_k` chunks) |
+| **Index** | unchanged (chunker v2, fingerprint `15d988bad5cc`); no reindex needed |
+
+### Why
+
+Phase 2d (list-aware chunking) fixed a07 but made a03 ("Which statuses can a ticket have?") miss the top 4: five small FAQ chunks outscored the lifecycle chunk. Raising the default from 4 to 6 was approved as the next step.
+
+### Change
+
+- `src/backend/app/config.py`: `rag_top_k` 4 to 6, with a comment explaining why.
+- `tests/backend/integration/test_rag_retrieval.py`: `test_default_call_returns_rag_top_k_chunks`.
+
+### Results (24 answerable questions, `min_score` 0.2)
+
+| Mode | k | hit@1 | hit@k | MRR |
+|---|---|---|---|---|
+| Dense | 4 | 0.875 | 0.958 | 0.899 |
+| Dense | 6 | 0.875 | **1.000** | 0.906 |
+| Hybrid (default) | 4 | 0.917 | 0.958 | 0.938 |
+| Hybrid (default) | 6 | 0.917 | 0.958 | 0.938 |
+
+- **Dense:** a03 recovers, but only at rank 6 (reciprocal rank 0.00 to 0.17). hit@k reaches 24/24.
+- **Hybrid (the shipped default, `rag_hybrid_enabled=True`):** no change. a03 is still missed at k=6. Its top 6 are five FAQ chunks plus `08_assistant_boundaries.md`. The lifecycle chunk is not in the top 6.
+- **Grounded rates** for the non-answerable categories are unchanged, since abstention depends on the 0.2 floor, not on k.
+
+**Conclusion:** raising `top_k` fixes a03 in dense mode only. Under the default hybrid mode, a03 is still a miss. Fixing that needs a change to ranking, not to k. Candidate options: (a) use dense ranking as the default; (b) give the section/title match more weight, so a general question about a topic prefers the chunk that defines it; (c) accept the miss. Those options are for the user to decide.
+
+### Cost to note for the generation phase
+
+Six chunks are sent to Gemini instead of four, roughly 50% more context per question. At about 100 to 250 characters per chunk this is small, but the extra chunks are mostly low-relevance, so the prompt should instruct the model to use only the chunks that answer the question.
+
+### Reproduce
+
+The harness reads the default `top_k` from settings. Setting `settings.rag_top_k` to 4 or 6 in a scratch script reproduces both rows above on the same index.

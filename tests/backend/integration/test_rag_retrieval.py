@@ -70,6 +70,11 @@ def test_results_are_ordered_best_first_and_capped_by_top_k(kb_index):
     assert scores == sorted(scores, reverse=True)
 
 
+def test_default_call_returns_rag_top_k_chunks(kb_index):
+    result = retrieve("Which statuses can a ticket have in the support process?", min_score=-1.0)
+    assert len(result.chunks) == settings.rag_top_k == 6
+
+
 def test_evidence_carries_source_and_section(kb_index):
     result = retrieve("What is the illustrative P1 response target?")
     top = result.chunks[0]

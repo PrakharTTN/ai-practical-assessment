@@ -39,12 +39,14 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     knowledge_base_dir: str = "data/support_assistant_rag_knowledge_base"
     chroma_path: str = "data/chroma"
-    # Retrieval: how many chunks to consider, and a noise floor for cosine similarity.
+    # Retrieval: how many chunks to return, and a noise floor for cosine similarity.
+    # top_k = 6 (was 4): with list-aware chunking, small FAQ entries can crowd a relevant long chunk
+    # out of the top 4 (eval a03). 6 recovers it in dense mode; see test-results.md Phase 2e.
     # Calibrated on the pack's evaluation questions: the lowest correct match scored 0.263, and the
     # clearly off-topic question ("weather in Paris") scored 0.046. This is NOT an answerability
     # test: unanswerable but related questions score up to ~0.48, so the generator must enforce
     # citations before answering.
-    rag_top_k: int = 4
+    rag_top_k: int = 6
     rag_min_score: float = 0.2
     # Hybrid = dense gate + BM25/dense rank fusion. False = dense ranking only.
     rag_hybrid_enabled: bool = True
