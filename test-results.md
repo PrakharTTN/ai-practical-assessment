@@ -391,3 +391,7 @@ Six chunks are sent to Gemini instead of four, roughly 50% more context per ques
 ### Reproduce
 
 The harness reads the default `top_k` from settings. Setting `settings.rag_top_k` to 4 or 6 in a scratch script reproduces both rows above on the same index.
+
+### Decision (2026-12-14)
+
+The user accepted the a03 miss under the default hybrid mode and chose to proceed to the Gemini phase. The Gemini layer will abstain on this question. Since abstention is decided at generation time, this is the correct fallback, but it is a known retrieval gap; revisit if the evaluation later shows it matters in practice.
