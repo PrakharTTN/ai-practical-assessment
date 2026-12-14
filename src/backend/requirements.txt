@@ -23,3 +23,5 @@ chromadb==1.5.9
 # AI assistant — Gemini LLM (Phase 3). Pinned. Official Google SDK; used only in
 # app/services/assistant/gemini_client.py. Verified against the request and response types used there.
 google-genai==3.9.0
+# MCP server (stdio) for live ticket tools. The chat does not launch it yet.
+mcp==1.22.0

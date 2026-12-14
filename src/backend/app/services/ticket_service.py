@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.exceptions import AppError
 from app.models import Comment, Ticket, TicketPriority, TicketStatus, User
 from app.schemas.ticket import TicketCreate, TicketUpdate
+from app.services.priority_labels import priority_for_label
 from app.services.ticket_policy import ensure_ticket_access, visible_tickets_clause
 from app.services.ticket_state_machine import apply_status_transition
 
@@ -79,10 +80,15 @@ def create_ticket(db: Session, actor: User, body: TicketCreate) -> Ticket:
     if body.assigned_to_id is not None:
         _get_user_or_404(db, body.assigned_to_id)
 
+    priority = body.priority
+    label = body.priority_label
+    if label is not None:
+        priority = priority_for_label(label)
     ticket = Ticket(
         title=body.title,
         description=body.description,
-        priority=body.priority,
+        priority=priority,
+        priority_label=label,
         status=TicketStatus.OPEN,
         assigned_to_id=body.assigned_to_id,
         created_by_id=actor.id,

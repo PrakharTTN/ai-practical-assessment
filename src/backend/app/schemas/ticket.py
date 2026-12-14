@@ -10,6 +10,8 @@ class TicketCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=5000)
     priority: TicketPriority
+    # P1–P4. When set, it decides the stored priority: P1 and P2 are both high.
+    priority_label: str | None = Field(default=None, pattern=r"^P[1-4]$")
     assigned_to_id: int | None = None
 
 
@@ -44,6 +46,7 @@ class TicketOut(BaseModel):
     title: str
     description: str
     priority: TicketPriority
+    priority_label: str | None = None
     status: TicketStatus
     assigned_to: UserOut | None = Field(default=None, validation_alias="assignee")
     created_by: UserOut = Field(validation_alias="creator")
@@ -59,6 +62,7 @@ class TicketListOut(BaseModel):
     title: str
     description: str
     priority: TicketPriority
+    priority_label: str | None = None
     status: TicketStatus
     assigned_to: UserOut | None = Field(default=None, validation_alias="assignee")
     created_by: UserOut = Field(validation_alias="creator")
