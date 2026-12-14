@@ -25,10 +25,9 @@ def test_ingest_is_idempotent(tmp_path, monkeypatch):
     assert first.rebuilt is True
     assert second.rebuilt is False
     assert second.fingerprint == first.fingerprint
-    assert first.document_count == 9
-    # 21 chunks since chunker v2: the FAQ (7 entries) and troubleshooting guide (6 issues) are
-    # chunked per item. Under v1 this was 12.
-    assert first.chunk_count == second.chunk_count == 21
+    assert first.document_count == 11
+    # 29 chunks since chunker v2, plus the notifications (4) and filing (4) topics.
+    assert first.chunk_count == second.chunk_count == 29
 
 
 def test_ingest_force_rebuilds(tmp_path, monkeypatch):

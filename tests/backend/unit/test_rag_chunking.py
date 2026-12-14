@@ -84,7 +84,7 @@ def test_pack_loader_excludes_readme_and_evaluation_questions():
     names = {d.name for d in load_documents(KB_DIR)}
     assert EXCLUDED_FILES.isdisjoint(names)
     assert "01_ticket_lifecycle.md" in names
-    assert len(names) == 9
+    assert len(names) == 11
 
 
 def test_loader_rejects_missing_directory(tmp_path):
@@ -202,6 +202,8 @@ def test_real_pack_changes_only_the_two_list_style_documents():
         "07_faq.md": 7,  # one per question
         "08_assistant_boundaries.md": 2,
         "09_fictional_products.md": 1,
+        "11_notifications_and_hours.md": 4,
+        "12_filing_safely.md": 4,
     }
     actual = {d.name: len(chunk_document(d.name, d.text)) for d in load_documents(KB_DIR)}
     assert actual == expected_chunks
