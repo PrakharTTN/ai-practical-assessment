@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { AssistantWidget } from "./AssistantWidget";
 
 function navClass({ isActive }: { isActive: boolean }) {
   return isActive ? "nav-link active" : "nav-link";
@@ -40,9 +41,6 @@ export function Layout() {
           <NavLink to="/tickets/new" className={navClass}>
             New Ticket
           </NavLink>
-          <NavLink to="/assistant" className={navClass}>
-            Assistant
-          </NavLink>
           {isAdmin && (
             <NavLink to="/users" className={navClass}>
               Team
@@ -68,6 +66,7 @@ export function Layout() {
       <main className="app-main">
         <Outlet />
       </main>
+      <AssistantWidget />
     </div>
   );
 }

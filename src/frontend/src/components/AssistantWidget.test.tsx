@@ -1,11 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askAssistant } from "../api/assistant";
 import { ApiError } from "../api/client";
 import type { AssistantReply } from "../types/api";
-import { AssistantPage } from "./AssistantPage";
+import { AssistantWidget } from "./AssistantWidget";
 
 vi.mock("../api/assistant", () => ({ askAssistant: vi.fn() }));
 const mockedAsk = vi.mocked(askAssistant);
@@ -43,6 +43,10 @@ function reply(overrides: Partial<AssistantReply> = {}): AssistantReply {
   };
 }
 
+function openChat() {
+  fireEvent.click(screen.getByRole("button", { name: "Open assistant" }));
+}
+
 function ask(text: string) {
   fireEvent.change(screen.getByLabelText("Your question"), { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -53,34 +57,39 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("AssistantPage", () => {
-  it("offers starter questions and says there is no memory", () => {
-    render(<AssistantPage />);
-    expect(screen.getByText(/What is the illustrative P1 response target\?/)).toBeInTheDocument();
-    expect(screen.getByText(/no conversation memory/i)).toBeInTheDocument();
+describe("AssistantWidget", () => {
+  it("stays closed until the corner button is pressed, then shows a welcome message", () => {
+    render(<AssistantWidget />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText(/How can I help you/)).not.toBeInTheDocument();
+
+    openChat();
+
+    expect(screen.getByRole("dialog", { name: "AI assistant" })).toBeInTheDocument();
+    expect(screen.getByText("Welcome to the AI assistant. How can I help you?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /illustrative P1/ })).not.toBeInTheDocument();
+  });
+
+  it("closes from the panel and from the corner button", () => {
+    render(<AssistantWidget />);
+    openChat();
+    fireEvent.click(screen.getAllByRole("button", { name: "Close assistant" })[0]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close assistant", expanded: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps Send disabled for a blank question", () => {
-    render(<AssistantPage />);
+    render(<AssistantWidget />);
+    openChat();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "   " } });
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
-  it("shows the evidence and a clear notice when no Gemini key is configured", async () => {
-    mockedAsk.mockResolvedValue(reply());
-    render(<AssistantPage />);
-    ask("Can't see my ticket?");
-
-    expect(await screen.findByText(/no Gemini API key is configured/i)).toBeInTheDocument();
-    expect(mockedAsk).toHaveBeenCalledWith("Can't see my ticket?");
-    expect(screen.getByText("06_troubleshooting.md:1")).toBeInTheDocument();
-    expect(screen.getByText(/similarity 0\.591 · keyword 4\.20/)).toBeInTheDocument();
-    expect(screen.getByText(/Hybrid retrieval · top 6 · similarity threshold 0\.20/)).toBeInTheDocument();
-    expect(screen.getByText("Retrieved evidence (2)")).toBeInTheDocument();
-  });
-
-  it("shows a grounded answer and marks only the cited chunk", async () => {
+  it("shows only the reply, not the documents or scores behind it", async () => {
     mockedAsk.mockResolvedValue(
       reply({
         answer: {
@@ -92,55 +101,62 @@ describe("AssistantPage", () => {
         answer_error: null,
       }),
     );
-    render(<AssistantPage />);
+    render(<AssistantWidget />);
+    openChat();
     ask("Can't see my ticket?");
 
     expect(await screen.findByText("Check account, membership and filters.")).toBeInTheDocument();
-    expect(screen.getByText("Grounded")).toBeInTheDocument();
-    expect(screen.getAllByText("Cited")).toHaveLength(1);
-    const cited = screen.getByText("06_troubleshooting.md:1").closest("li") as HTMLElement;
-    expect(within(cited).getByText("Cited")).toBeInTheDocument();
+    expect(mockedAsk).toHaveBeenCalledWith("Can't see my ticket?");
+    expect(screen.queryByText("06_troubleshooting.md:1")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Retrieved evidence/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/similarity/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Grounded")).not.toBeInTheDocument();
   });
 
-  it("explains a rejected answer instead of showing the model's text", async () => {
+  it("shows a greeting as a normal message", async () => {
     mockedAsk.mockResolvedValue(
       reply({
+        evidence: [],
+        evidence_found: false,
         answer: {
-          status: "insufficient",
-          answer: "The support knowledge base does not contain enough information to answer this question.",
+          status: "chat",
+          answer: "Hello. What would you like to know?",
           citations: [],
-          reason: "invalid_citation",
+          reason: null,
         },
         answer_error: null,
       }),
     );
-    render(<AssistantPage />);
-    ask("anything");
+    render(<AssistantWidget />);
+    openChat();
+    ask("Hi");
 
-    expect(await screen.findByText("Not enough evidence")).toBeInTheDocument();
-    expect(screen.getByText(/cited a source that was not retrieved/i)).toBeInTheDocument();
-    expect(screen.queryByText("Cited")).not.toBeInTheDocument();
+    expect(await screen.findByText("Hello. What would you like to know?")).toBeInTheDocument();
+    expect(screen.queryByText(/documentation/i)).not.toBeInTheDocument();
   });
 
-  it("says when no chunk passed the threshold", async () => {
+  it("shows an unanswerable question as a plain sentence", async () => {
     mockedAsk.mockResolvedValue(
       reply({
         evidence_found: false,
         evidence: [],
         answer: {
           status: "insufficient",
-          answer: "The support knowledge base does not contain enough information to answer this question.",
+          answer: "I don't have an answer for that. I can help with ticket statuses and troubleshooting.",
           citations: [],
           reason: "no_evidence",
         },
         answer_error: null,
       }),
     );
-    render(<AssistantPage />);
+    render(<AssistantWidget />);
+    openChat();
     ask("What is the weather in Paris?");
 
-    expect(await screen.findByText(/No chunk passed the similarity threshold for this question/)).toBeInTheDocument();
-    expect(screen.getByText("Retrieved evidence (0)")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/I don't have an answer for that/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/knowledge base/i)).not.toBeInTheDocument();
   });
 
   it("shows an API error as an alert", async () => {
@@ -150,7 +166,8 @@ describe("AssistantPage", () => {
         message: "Knowledge base index is not built.",
       }),
     );
-    render(<AssistantPage />);
+    render(<AssistantWidget />);
+    openChat();
     ask("anything");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Knowledge base index is not built.");
@@ -158,7 +175,8 @@ describe("AssistantPage", () => {
 
   it("sends on Enter but not on Shift+Enter", async () => {
     mockedAsk.mockResolvedValue(reply());
-    render(<AssistantPage />);
+    render(<AssistantWidget />);
+    openChat();
     const box = screen.getByLabelText("Your question");
     fireEvent.change(box, { target: { value: "first" } });
 
@@ -167,15 +185,5 @@ describe("AssistantPage", () => {
 
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(mockedAsk).toHaveBeenCalledWith("first"));
-  });
-
-  it("sends a starter question when it is clicked", async () => {
-    mockedAsk.mockResolvedValue(reply());
-    render(<AssistantPage />);
-    fireEvent.click(screen.getByRole("button", { name: /illustrative P1 response target/ }));
-
-    await waitFor(() =>
-      expect(mockedAsk).toHaveBeenCalledWith("What is the illustrative P1 response target?"),
-    );
   });
 });

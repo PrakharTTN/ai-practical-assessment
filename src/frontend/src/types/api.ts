@@ -70,7 +70,7 @@ export interface AssistantEvidence {
   keyword_score: number;
 }
 
-export type AssistantAnswerStatus = "grounded" | "partial" | "insufficient";
+export type AssistantAnswerStatus = "grounded" | "partial" | "insufficient" | "chat";
 
 export interface AssistantAnswer {
   status: AssistantAnswerStatus;
