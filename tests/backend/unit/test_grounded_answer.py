@@ -14,6 +14,7 @@ from google.genai.errors import APIError
 from app.services.assistant.gemini_client import GeminiClient, LLMUnavailableError
 from app.services.assistant.grounded_answer import (
     ABSTAIN_MESSAGE,
+    SMALL_TALK_REPLY,
     SYSTEM_INSTRUCTION,
     MalformedLLMResponseError,
     ModelAnswer,
@@ -175,6 +176,29 @@ def test_request_uses_fixed_instructions_and_the_answer_schema():
     (call,) = llm.calls
     assert call["system_instruction"] == SYSTEM_INSTRUCTION
     assert call["schema"] is ModelAnswer
+
+
+def test_chat_reply_needs_no_citation_and_drops_any_the_model_added():
+    llm = FakeLLM(reply("chat", "Hello. What would you like to know?", ["99_made_up.md:0"]))
+    result = answer_from_retrieval("Hi", CONTEXT, llm=llm)
+
+    assert result.status == "chat"
+    assert result.answer == "Hello. What would you like to know?"
+    assert result.citations == ()
+    assert result.reason is None
+
+
+@pytest.mark.parametrize("text", ["Hi", "hello!", "Hey there", "good morning", "Thanks", "who are you?"])
+def test_pure_greetings_are_small_talk(text):
+    from app.services.assistant.grounded_answer import small_talk_reply
+
+    assert small_talk_reply(text) == SMALL_TALK_REPLY
+
+
+def test_a_greeting_with_a_real_question_is_not_small_talk():
+    from app.services.assistant.grounded_answer import small_talk_reply
+
+    assert small_talk_reply("Hi, what is the P1 response target?") is None
 
 
 def test_system_instruction_tells_model_to_ignore_commands_inside_excerpts():

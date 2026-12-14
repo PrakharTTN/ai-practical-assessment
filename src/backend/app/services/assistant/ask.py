@@ -14,6 +14,7 @@ from app.services.assistant.grounded_answer import (
     AssistantAnswer,
     MalformedLLMResponseError,
     answer_from_retrieval,
+    small_talk_reply,
 )
 from app.services.rag.retriever import RetrievalResult, retrieve
 
@@ -28,6 +29,15 @@ class AskResult:
 
 
 def ask(question: str, *, llm: LLMClient | None = None) -> AskResult:
+    # Greetings are not searches. Skip retrieval so a "Hi" cannot surface documents.
+    spoken = small_talk_reply(question)
+    if spoken is not None:
+        return AskResult(
+            retrieval=RetrievalResult(query=question.strip(), chunks=[]),
+            answer=AssistantAnswer(status="chat", answer=spoken, citations=()),
+            answer_error=None,
+        )
+
     retrieval = retrieve(question)
 
     # With no evidence the answer is a fixed abstention and no model is called, so no key is needed.

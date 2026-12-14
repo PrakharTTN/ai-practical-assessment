@@ -17,7 +17,7 @@ class EvidenceOut(BaseModel):
 
 
 class AnswerOut(BaseModel):
-    status: Literal["grounded", "partial", "insufficient"]
+    status: Literal["grounded", "partial", "insufficient", "chat"]
     answer: str
     citations: list[str]  # chunk ids, each validated against the retrieved evidence
     reason: str | None = None  # set when the model's reply was replaced (e.g. invalid_citation)

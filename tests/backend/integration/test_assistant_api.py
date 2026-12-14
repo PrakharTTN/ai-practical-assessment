@@ -42,6 +42,21 @@ def ask(client, headers, question):
     return client.post(URL, json={"question": question}, headers=headers)
 
 
+def test_greeting_is_answered_without_searching_or_calling_the_model(client, admin_headers, monkeypatch):
+    def must_not_search(_question):
+        raise AssertionError("a greeting must not search the knowledge base")
+
+    monkeypatch.setattr("app.services.assistant.ask.retrieve", must_not_search)
+    body = ask(client, admin_headers, "Hi").json()
+
+    assert body["evidence"] == []
+    assert body["answer_error"] is None
+    assert body["answer"]["status"] == "chat"
+    assert body["answer"]["citations"] == []
+    assert "support desk" in body["answer"]["answer"]
+    assert ".md" not in body["answer"]["answer"]
+
+
 def test_requires_authentication(client, kb_index):
     assert client.post(URL, json={"question": "hello"}).status_code == 401
 
