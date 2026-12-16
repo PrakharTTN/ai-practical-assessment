@@ -206,6 +206,28 @@ def test_a_question_the_model_does_not_use_tools_for_falls_back_to_the_knowledge
     assert body["answer"]["status"] == "insufficient"
 
 
+def test_a_second_change_in_one_message_is_refused_so_the_first_stays_confirmable(
+    client, admin_headers, agent_headers, model_with
+):
+    ticket = create_ticket(client, admin_headers, title=f"Two changes {uuid.uuid4().hex[:8]}")
+    agent = client.get("/api/auth/me", headers=agent_headers).json()
+    conversation = str(uuid.uuid4())
+    model = model_with(
+        ScriptedModel(
+            [
+                ("update_ticket", {"ticket_id": ticket["id"], "assigned_to_id": agent["id"]}),
+                ("update_ticket_status", {"ticket_id": ticket["id"], "status": "in_progress"}),
+            ],
+            "The assignment is ready to confirm. Moving it to in progress can be done after.",
+        )
+    )
+
+    body = ask(client, admin_headers, "assign it and start it", conversation).json()
+
+    assert model.results[1]["error"] == "one_change_at_a_time"
+    assert body["proposal"]["summary"] == f"Update ticket {ticket['id']}: assignee {agent['name']} ({agent['email']})"
+
+
 def test_a_refused_status_change_gets_no_proposal_and_the_models_reply_is_shown(
     client, admin_headers, model_with
 ):
@@ -223,6 +245,20 @@ def test_a_refused_status_change_gets_no_proposal_and_the_models_reply_is_shown(
     assert model.results[0]["error"] == "invalid_status_transition"
     assert "in progress" in model.results[0]["message"]
     assert body["answer"]["answer"].startswith("It is open, so it has to go in progress")
+
+
+def test_markdown_marks_are_removed_from_the_models_reply(client, admin_headers, model_with):
+    ticket = create_ticket(client, admin_headers, title=f"Plain {uuid.uuid4().hex[:8]}")
+    model_with(
+        ScriptedModel(
+            [("get_ticket", {"ticket_id": ticket["id"]})],
+            f'Ticket {ticket["id"]} ("Plain") is currently **open** with `low` priority.',
+        )
+    )
+
+    body = ask(client, admin_headers, f"status of ticket {ticket['id']}", str(uuid.uuid4())).json()
+
+    assert body["answer"]["answer"] == f'Ticket {ticket["id"]} ("Plain") is currently open with low priority.'
 
 
 def test_a_follow_up_question_sees_the_ticket_from_the_previous_turn(client, admin_headers, model_with):

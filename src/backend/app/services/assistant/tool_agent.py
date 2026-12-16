@@ -9,6 +9,7 @@ through the action endpoint.
 
 import asyncio
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,7 +37,19 @@ Rules:
 6. A new ticket needs a title, a description, and a priority of P1, P2, P3 or P4. There is no project field, so never ask for one. If any of these is missing, ask for it in one short question. Do not pick a priority yourself and do not write a description the user did not give.
 7. When the user has given everything needed to create, update, or comment on a ticket, call the matching tool right away.
 8. The conversation block holds earlier turns and the lookups made in them. Use it to resolve references such as "it", "that ticket", or "the second one". If the reference is still unclear, ask which ticket they mean. Do not guess.
+9. Write in plain text. No markdown: no asterisks, no backticks, no headings. Say statuses the way people do ("in progress", not "in_progress").
+10. Refer to people by name and email, never by user id. Ticket numbers are fine.
+11. Only one change can be proposed per message. If the user asks for several, propose the first and say plainly which ones are left, so they can ask for them after confirming.
+12. If a status change is refused, explain in your own words what the tool says: the ticket moves one step at a time, and which step comes next. Offer to propose that next step. Do not repeat the error text and do not apply several steps at once.
 """
+
+WRITE_TOOLS = frozenset({"create_ticket", "update_ticket", "update_ticket_status", "add_ticket_comment"})
+_MARKDOWN = re.compile(r"\*\*|__|`")
+
+
+def _plain(text: str) -> str:
+    """Drop markdown emphasis marks so they never show up as literal characters in the chat."""
+    return _MARKDOWN.sub("", text)
 
 
 @dataclass(frozen=True)
@@ -107,6 +120,13 @@ async def _run(prompt: str, *, actor_id: int, conversation_id: str, llm: ToolCal
                 nonlocal proposal
                 if name not in offered:
                     return {"ok": False, "error": "tool_not_allowed", "message": "This tool is not available"}
+                if proposal is not None and name in WRITE_TOOLS:
+                    # The chat can show one Confirm button at a time. A second proposal would hide the first.
+                    return {
+                        "ok": False,
+                        "error": "one_change_at_a_time",
+                        "message": "A change is already waiting for confirmation. Tell the user this one can be requested after they confirm or cancel the first.",
+                    }
                 try:
                     result = await session.call_tool(name, args)
                 except Exception:
@@ -127,7 +147,7 @@ async def _run(prompt: str, *, actor_id: int, conversation_id: str, llm: ToolCal
             )
 
     return ToolTurn(
-        text=run.text.strip(),
+        text=_plain(run.text).strip(),
         used_tools=run.tool_calls > 0,
         proposal=proposal,
         tool_notes=tuple(notes),

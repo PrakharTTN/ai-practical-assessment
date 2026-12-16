@@ -546,6 +546,8 @@ Auth: Bearer JWT required
 
 `proposal` is set when the model proposed a change through a ticket tool, as `{ "pending_id", "summary" }`. Nothing has been saved yet: the caller confirms or cancels it with the endpoint below.
 
+- At most one change is proposed per question. A second change in the same question is refused, so the Confirm button always matches what the reply says. The user asks for the next change after confirming or cancelling.
+- `summary` names people by name and email, never by user id, and says statuses in words ("in progress").
 - A status change is checked against the ticket lifecycle when it is proposed, not when it is confirmed. A change the lifecycle does not allow (for example `open` to `closed`) gets no proposal. The reply explains the allowed steps ("open → in progress → resolved → closed"), and the state machine itself is unchanged. If the ticket changes between proposal and confirmation, the confirm call returns `400 invalid_status_transition` with the same plain-words explanation.
 - An unknown assignee is refused when the change is proposed.
 
