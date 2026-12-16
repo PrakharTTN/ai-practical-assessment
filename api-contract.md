@@ -376,6 +376,7 @@ Updated ticket object (without comments list populated on patch response — inc
 ### Validation Rules
 
 - `status` — **not accepted**; use status endpoint
+- `priority_label` — optional, one of `P1`–`P4`; sets `priority` (P1/P2 → `high`, P3 → `medium`, P4 → `low`) and stores the label. A plain `priority` change clears `priority_label`.
 - `assigned_to_id` — must reference existing user if not null
 
 ### Error Responses

@@ -19,6 +19,7 @@ class TicketUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, min_length=1, max_length=5000)
     priority: TicketPriority | None = None
+    priority_label: str | None = Field(default=None, pattern=r"^P[1-4]$")
     assigned_to_id: int | None = None
 
 

@@ -113,6 +113,15 @@ def update_ticket(db: Session, actor: User, ticket_id: int, body: TicketUpdate) 
     if "assigned_to_id" in updates and updates["assigned_to_id"] is not None:
         _get_user_or_404(db, updates["assigned_to_id"])
 
+    # Keep the stored label in step with the priority it describes.
+    if "priority_label" in updates:
+        label = updates.pop("priority_label")
+        if label is not None:
+            updates["priority"] = priority_for_label(label)
+        updates["priority_label"] = label
+    elif "priority" in updates:
+        updates["priority_label"] = None
+
     for field, value in updates.items():
         setattr(ticket, field, value)
     ticket.updated_at = datetime.now(timezone.utc)

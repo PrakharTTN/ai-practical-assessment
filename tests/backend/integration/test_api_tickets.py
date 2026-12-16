@@ -69,6 +69,20 @@ def test_update_ticket_fields(client, admin_headers, agent_headers):
     assert data["assigned_to"]["email"] == "agent@example.com"
 
 
+def test_priority_label_follows_priority_changes(client, admin_headers):
+    created = create_ticket(client, admin_headers)
+    labelled = client.patch(
+        f"/api/tickets/{created['id']}", headers=admin_headers, json={"priority_label": "P2"}
+    )
+    assert labelled.status_code == 200
+    assert labelled.json()["priority"] == "high"
+    assert labelled.json()["priority_label"] == "P2"
+
+    plain = client.patch(f"/api/tickets/{created['id']}", headers=admin_headers, json={"priority": "low"})
+    assert plain.json()["priority"] == "low"
+    assert plain.json()["priority_label"] is None
+
+
 def test_update_ticket_cannot_change_status(client, admin_headers):
     created = create_ticket(client, admin_headers)
     response = client.patch(
