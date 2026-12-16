@@ -1,5 +1,5 @@
 # Support Ticket System FAQ
-**How do I create a ticket?** Provide a concise title, description, project and relevant impact/reproduction details.
+**How do I create a ticket?** Provide a concise title, description, priority (P1 to P4) and relevant impact/reproduction details.
 **How do I find a ticket?** Search by identifier or use keywords and project filters.
 **Can I change priority?** It depends on role permissions and workflow; provide a reason.
 **How do I add an update?** Add a comment and distinguish public comments from internal notes where the application supports both.
