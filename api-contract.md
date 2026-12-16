@@ -500,13 +500,20 @@ Auth: Bearer JWT required
 
 ## Endpoint: Ask the Knowledge Assistant
 
-`POST /api/assistant/ask` — JWT required (any authenticated user). Reads only the synthetic support knowledge base; it does not read or change tickets.
+`POST /api/assistant/ask` — JWT required (any authenticated user). Answers from the synthetic support knowledge base and does not change tickets. A short name or email (for example `john`, or `assign to john`) is answered from the user directory instead: matching people come back in `choices`, with no knowledge-base search.
 
 ### Request
 
 ```json
-{ "question": "A user says they can't see their ticket. What should I check?" }
+{
+  "question": "A user says they can't see their ticket. What should I check?",
+  "conversation_id": "7d1c2a0e-6a51-4f0e-9d7b-2f1d0e5c9a10",
+  "assignee_id": null
+}
 ```
+
+- `conversation_id` — optional, up to 64 characters. The chat panel sends one id per session. A change proposed in a conversation can only be confirmed with the same id. Without it, a proposal is shown but cannot be confirmed later.
+- `assignee_id` — optional. A person the user picked from the name lookup. It is passed to the model as the assignee for ticket changes that ask for one.
 
 ### Response `200`
 
@@ -531,12 +538,21 @@ Auth: Bearer JWT required
     "citations": ["06_troubleshooting.md:1"],
     "reason": null
   },
-  "answer_error": null
+  "answer_error": null,
+  "choices": [],
+  "proposal": null
 }
 ```
 
+`proposal` is set when the model proposed a change through a ticket tool, as `{ "pending_id", "summary" }`. Nothing has been saved yet: the caller confirms or cancels it with the endpoint below.
+
+- A status change is checked against the ticket lifecycle when it is proposed, not when it is confirmed. A change the lifecycle does not allow (for example `open` to `closed`) gets no proposal. The reply explains the allowed steps ("open → in progress → resolved → closed"), and the state machine itself is unchanged. If the ticket changes between proposal and confirmation, the confirm call returns `400 invalid_status_transition` with the same plain-words explanation.
+- An unknown assignee is refused when the change is proposed.
+
+`choices` is a list of `{id, name, email, role}` when the question is a name or email lookup, and `[]` otherwise. At most 8 people are returned. The reply asks the caller to choose one; nothing is assigned until a later confirmed action uses the chosen id.
+
 - `evidence` — chunks that passed the dense similarity floor, best first (at most `top_k`). Always returned, even when no model is available.
-- `answer.status` — `grounded`, `partial` or `insufficient`. `citations` are chunk ids validated against `evidence`; the backend rejects any answer that cites a chunk that was not retrieved.
+- `answer.status` — `grounded`, `partial`, `insufficient`, or `chat`. `citations` are chunk ids validated against `evidence`; the backend rejects any answer that cites a chunk that was not retrieved. `chat` is a conversational reply (a greeting, or a list of people to choose from) and has no citations.
 - `answer.reason` — set when the model's reply was replaced by a fixed abstention: `no_evidence` (nothing passed the floor, model not called), `invalid_citation`, `no_citations`, `empty_answer`.
 - `answer` is `null` and `answer_error` is set when no model answer is available: `llm_not_configured` (no `GEMINI_API_KEY`), `llm_unavailable` (network, quota, timeout), `malformed_response` (reply was not the expected JSON).
 
@@ -545,3 +561,32 @@ Auth: Bearer JWT required
 - `401 unauthorized`
 - `422 validation_error` — `question` missing, blank, or longer than 1000 characters
 - `503 knowledge_base_unavailable` — the index has not been built (`python -m app.services.rag.ingest`)
+
+---
+
+## Endpoint: Confirm or Cancel an Assistant Proposal
+
+Method: POST  
+Path: `/api/assistant/actions/{pending_id}`  
+Auth: Bearer JWT required. Only the user who made the proposal, in the same conversation, can act on it.
+
+### Request
+
+```json
+{ "conversation_id": "7d1c2a0e-6a51-4f0e-9d7b-2f1d0e5c9a10", "decision": "confirm" }
+```
+
+`decision` is `confirm` or `cancel`. The model cannot call this endpoint: `confirm_action` and `cancel_action` are not offered to it.
+
+### Response `200`
+
+```json
+{ "ok": true, "message": "Created ticket 12 at P2." }
+```
+
+### Error Responses
+
+- `401 unauthorized`
+- `404 not_found` — no such proposal, or it belongs to another user or conversation
+- `409 already_resolved` — already confirmed or cancelled
+- `409 expired` — older than 30 minutes; nothing was changed

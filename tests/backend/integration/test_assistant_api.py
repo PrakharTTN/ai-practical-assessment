@@ -1,8 +1,11 @@
 """POST /api/assistant/ask: auth, evidence, and each answer outcome. Real index, fake model."""
 
+import uuid
+
 import pytest
 
 from app.config import settings
+from app.services.assistant import ask as ask_module
 from app.services.assistant import grounded_answer
 from app.services.assistant.gemini_client import LLMUnavailableError
 
@@ -33,6 +36,7 @@ def configured_llm(monkeypatch):
 
     def install(llm: FakeLLM) -> FakeLLM:
         monkeypatch.setattr(grounded_answer, "get_default_client", lambda: llm)
+        monkeypatch.setattr(ask_module, "get_default_client", lambda: llm)
         return llm
 
     return install
@@ -40,6 +44,34 @@ def configured_llm(monkeypatch):
 
 def ask(client, headers, question):
     return client.post(URL, json={"question": question}, headers=headers)
+
+
+def test_a_name_lists_matching_people_without_searching(client, admin_headers, monkeypatch):
+    def must_not_search(_question):
+        raise AssertionError("choosing a person must not search the knowledge base")
+
+    monkeypatch.setattr("app.services.assistant.ask.retrieve", must_not_search)
+    token = uuid.uuid4().hex[:8]
+    emails = []
+    for label in ("adams", "baker", "carter"):
+        email = f"{token}.{label}@example.com"
+        created = client.post(
+            "/api/users",
+            headers=admin_headers,
+            json={"name": f"John {token}", "email": email, "password": "secure1", "role": "agent"},
+        )
+        assert created.status_code == 201, created.text
+        emails.append(email)
+
+    body = ask(client, admin_headers, f"John {token}").json()
+    assert body["evidence"] == []
+    assert body["answer"]["status"] == "chat"
+    assert body["answer"]["citations"] == []
+    assert "3 people" in body["answer"]["answer"]
+    assert [person["email"] for person in body["choices"]] == emails
+
+    one = ask(client, admin_headers, emails[0]).json()
+    assert [person["email"] for person in one["choices"]] == [emails[0]]
 
 
 def test_greeting_is_answered_without_searching_or_calling_the_model(client, admin_headers, monkeypatch):

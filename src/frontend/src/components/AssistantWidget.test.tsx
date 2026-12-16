@@ -2,13 +2,14 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { askAssistant } from "../api/assistant";
+import { askAssistant, decideAction } from "../api/assistant";
 import { ApiError } from "../api/client";
 import type { AssistantReply } from "../types/api";
 import { AssistantWidget } from "./AssistantWidget";
 
-vi.mock("../api/assistant", () => ({ askAssistant: vi.fn() }));
+vi.mock("../api/assistant", () => ({ askAssistant: vi.fn(), decideAction: vi.fn() }));
 const mockedAsk = vi.mocked(askAssistant);
+const mockedDecide = vi.mocked(decideAction);
 
 const RETRIEVAL = { mode: "hybrid", top_k: 6, min_score: 0.2 } as const;
 
@@ -39,6 +40,8 @@ function reply(overrides: Partial<AssistantReply> = {}): AssistantReply {
     evidence: EVIDENCE,
     answer: null,
     answer_error: "llm_not_configured",
+    choices: [],
+    proposal: null,
     ...overrides,
   };
 }
@@ -54,6 +57,7 @@ function ask(text: string) {
 
 beforeEach(() => {
   mockedAsk.mockReset();
+  mockedDecide.mockReset();
 });
 afterEach(cleanup);
 
@@ -106,7 +110,7 @@ describe("AssistantWidget", () => {
     ask("Can't see my ticket?");
 
     expect(await screen.findByText("Check account, membership and filters.")).toBeInTheDocument();
-    expect(mockedAsk).toHaveBeenCalledWith("Can't see my ticket?");
+    expect(mockedAsk.mock.calls[0][0]).toBe("Can't see my ticket?");
     expect(screen.queryByText("06_troubleshooting.md:1")).not.toBeInTheDocument();
     expect(screen.queryByText(/Retrieved evidence/)).not.toBeInTheDocument();
     expect(screen.queryByText(/similarity/i)).not.toBeInTheDocument();
@@ -173,6 +177,38 @@ describe("AssistantWidget", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Knowledge base index is not built.");
   });
 
+  it("lists matching people by email and keeps the one you click", async () => {
+    mockedAsk.mockResolvedValue(
+      reply({
+        evidence: [],
+        evidence_found: false,
+        answer: {
+          status: "chat",
+          answer: 'I found 2 people matching "john". Choose one.',
+          citations: [],
+          reason: null,
+        },
+        answer_error: null,
+        choices: [
+          { id: 4, name: "John Adams", email: "john.adams@example.com", role: "agent" },
+          { id: 5, name: "John Baker", email: "john.baker@example.com", role: "agent" },
+        ],
+      }),
+    );
+    render(<AssistantWidget />);
+    openChat();
+    ask("john");
+
+    expect(await screen.findByRole("button", { name: /John Adams/ })).toBeInTheDocument();
+    expect(screen.getByText("john.baker@example.com")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /John Baker/ }));
+
+    expect(screen.getByText("Using John Baker (john.baker@example.com).")).toBeInTheDocument();
+    expect(screen.getByText(/Assignee: John Baker \(john.baker@example.com\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /John Adams/ })).toBeDisabled();
+  });
+
   it("sends on Enter but not on Shift+Enter", async () => {
     mockedAsk.mockResolvedValue(reply());
     render(<AssistantWidget />);
@@ -184,6 +220,91 @@ describe("AssistantWidget", () => {
     expect(mockedAsk).not.toHaveBeenCalled();
 
     fireEvent.keyDown(box, { key: "Enter" });
-    await waitFor(() => expect(mockedAsk).toHaveBeenCalledWith("first"));
+    await waitFor(() => expect(mockedAsk.mock.calls[0][0]).toBe("first"));
+  });
+
+  it("sends the conversation id, and the chosen assignee id, with each question", async () => {
+    mockedAsk.mockResolvedValue(reply());
+    render(<AssistantWidget />);
+    openChat();
+    ask("first question");
+
+    await waitFor(() => expect(mockedAsk).toHaveBeenCalledTimes(1));
+    const [, conversationId, assigneeId] = mockedAsk.mock.calls[0];
+    expect(conversationId).toEqual(expect.any(String));
+    expect(assigneeId).toBeNull();
+  });
+
+  it("shows a proposal with Confirm and Cancel, and confirming applies it", async () => {
+    mockedAsk.mockResolvedValue(
+      reply({
+        answer: { status: "chat", answer: "I've prepared the ticket. Confirm to create it.", citations: [], reason: null },
+        answer_error: null,
+        proposal: { pending_id: "p-1", summary: 'Create ticket "Printer" at P2' },
+      }),
+    );
+    mockedDecide.mockResolvedValue({ ok: true, message: "Created ticket 9 at P2." });
+    render(<AssistantWidget />);
+    openChat();
+    ask("make a ticket");
+
+    expect(await screen.findByText('Create ticket "Printer" at P2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(await screen.findByText("Created ticket 9 at P2.")).toBeInTheDocument();
+    expect(mockedDecide).toHaveBeenCalledWith("p-1", expect.any(String), "confirm");
+    expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    expect(screen.getByText("Confirmed.")).toBeInTheDocument();
+  });
+
+  it("answers a waiting proposal with a typed yes, without asking the model", async () => {
+    mockedAsk.mockResolvedValue(
+      reply({
+        answer: { status: "chat", answer: "Waiting for you.", citations: [], reason: null },
+        answer_error: null,
+        proposal: { pending_id: "p-2", summary: "Change ticket 4 to resolved" },
+      }),
+    );
+    mockedDecide.mockResolvedValue({ ok: true, message: "Ticket 4 is now resolved." });
+    render(<AssistantWidget />);
+    openChat();
+    ask("resolve ticket 4");
+    expect(await screen.findByText("Change ticket 4 to resolved")).toBeInTheDocument();
+
+    ask("yes");
+
+    await waitFor(() => expect(mockedDecide).toHaveBeenCalledWith("p-2", expect.any(String), "confirm"));
+    expect(mockedAsk).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Ticket 4 is now resolved.")).toBeInTheDocument();
+  });
+
+  it("cancels a waiting proposal with a typed no", async () => {
+    mockedAsk.mockResolvedValue(
+      reply({
+        answer: { status: "chat", answer: "Waiting for you.", citations: [], reason: null },
+        answer_error: null,
+        proposal: { pending_id: "p-3", summary: "Add a comment on ticket 4" },
+      }),
+    );
+    mockedDecide.mockResolvedValue({ ok: true, message: "Cancelled. Nothing was changed." });
+    render(<AssistantWidget />);
+    openChat();
+    ask("comment on ticket 4");
+    expect(await screen.findByText("Add a comment on ticket 4")).toBeInTheDocument();
+
+    ask("no");
+
+    await waitFor(() => expect(mockedDecide).toHaveBeenCalledWith("p-3", expect.any(String), "cancel"));
+    expect(await screen.findByText("Cancelled. Nothing was changed.")).toBeInTheDocument();
+  });
+
+  it("does not treat yes as a decision when nothing is waiting", async () => {
+    mockedAsk.mockResolvedValue(reply());
+    render(<AssistantWidget />);
+    openChat();
+    ask("yes");
+
+    await waitFor(() => expect(mockedAsk).toHaveBeenCalledTimes(1));
+    expect(mockedDecide).not.toHaveBeenCalled();
   });
 });

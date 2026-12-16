@@ -84,6 +84,23 @@ export type AssistantAnswerError =
   | "llm_unavailable"
   | "malformed_response";
 
+export interface PersonChoice {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+}
+
+export interface AssistantProposal {
+  pending_id: string;
+  summary: string;
+}
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+}
+
 export interface AssistantReply {
   question: string;
   retrieval: { mode: "hybrid" | "dense"; top_k: number; min_score: number };
@@ -91,4 +108,6 @@ export interface AssistantReply {
   evidence: AssistantEvidence[];
   answer: AssistantAnswer | null;
   answer_error: AssistantAnswerError | null;
+  choices: PersonChoice[];
+  proposal: AssistantProposal | null;
 }
