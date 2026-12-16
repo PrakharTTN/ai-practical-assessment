@@ -110,4 +110,5 @@ See [database/seed-data/README.md](./database/seed-data/README.md) for full deta
 | GET | `/api/users` | Any authenticated | List users (assignee picker) |
 | POST | `/api/users` | Admin | Create user |
 | PATCH | `/api/users/{id}` | Admin | Update user (optional password) |
+| DELETE | `/api/users/{id}` | Admin | Delete user. Refused for the caller's own account, and for a user who created a ticket or comment. Assignments are cleared. |
 | GET | `/api/auth/me` | Any authenticated | Current user profile |

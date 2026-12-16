@@ -311,6 +311,10 @@ a {
   white-space: nowrap;
 }
 
+.cell-actions .btn + .btn {
+  margin-left: 0.25rem;
+}
+
 .btn-sm {
   padding: 0.35rem 0.75rem;
   font-size: 0.8125rem;
@@ -379,6 +383,15 @@ a {
 
 .btn-ghost:hover {
   background: #f1f5f9;
+}
+
+.btn-danger-text {
+  color: #b91c1c;
+}
+
+.btn-danger-text:hover:not(:disabled) {
+  background: #fef2f2;
+  color: #991b1b;
 }
 
 .form-group {

@@ -1,13 +1,13 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user, require_admin
 from app.exceptions import AppError
-from app.models import User
+from app.models import Comment, Ticket, User
 from app.schemas.user import UserCreate, UserOut, UserUpdate
 from app.services.auth import hash_password
 
@@ -103,3 +103,44 @@ def update_user(
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.delete("/{user_id}", status_code=204)
+def delete_user(
+    user_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(require_admin)],
+) -> None:
+    """Remove a user (admin only). Tickets they created, and their comments, block deletion."""
+    user = db.get(User, user_id)
+    if user is None:
+        raise AppError(
+            error="not_found",
+            message="User not found",
+            status_code=404,
+        )
+
+    if user.id == current_user.id:
+        raise AppError(
+            error="cannot_delete_self",
+            message="You can't delete your own account",
+            status_code=409,
+        )
+
+    created = db.scalar(
+        select(func.count()).select_from(Ticket).where(Ticket.created_by_id == user.id)
+    )
+    authored = db.scalar(
+        select(func.count()).select_from(Comment).where(Comment.created_by_id == user.id)
+    )
+    if created or authored:
+        raise AppError(
+            error="user_in_use",
+            message="This user created tickets or comments, so they can't be deleted",
+            status_code=409,
+        )
+
+    # Assignments are optional. Clear them so the tickets stay, unassigned.
+    db.execute(update(Ticket).where(Ticket.assigned_to_id == user.id).values(assigned_to_id=None))
+    db.delete(user)
+    db.commit()

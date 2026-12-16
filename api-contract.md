@@ -207,6 +207,29 @@ All fields optional; at least one required. Omit `password` to leave it unchange
 
 ---
 
+## Endpoint: Delete User
+
+Method: DELETE  
+Path: `/api/users/{id}`  
+Purpose: Remove an admin or support agent (admin only)  
+Auth: Bearer JWT — **admin role required**
+
+### Response `204`
+
+Empty body.
+
+Tickets assigned to the user stay and become unassigned. Pending assistant actions for that user are removed with the account.
+
+### Error Responses
+
+- `401 unauthorized`
+- `403 forbidden` — caller is not admin
+- `404 not_found` — user id does not exist
+- `409 cannot_delete_self` — an admin cannot delete the account they are signed in with
+- `409 user_in_use` — the user created a ticket or a comment. Those records keep their author, so the account stays.
+
+---
+
 ## Endpoint: List Tickets
 
 Method: GET  

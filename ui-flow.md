@@ -62,7 +62,8 @@
 3. **Create:** fill name, email, password, role (Support or Admin) → `POST /api/users`
 4. **Edit:** click Edit on a row → form switches to edit mode; password optional (blank = unchanged)
 5. Save → `PATCH /api/users/{id}`; Cancel clears edit mode
-6. Support agents redirected away from `/users` (no nav link)
+6. **Delete:** click Delete on a row → confirm. The signed-in admin's own row has Delete disabled. `DELETE /api/users/{id}` removes the account. Tickets they were assigned to stay and become unassigned. If they created a ticket or a comment, the request is refused and the banner explains why.
+7. Support agents redirected away from `/users` (no nav link)
 
 ## CSV Export Flow
 
@@ -81,6 +82,7 @@
 | 400 invalid status | Banner on detail page; status unchanged |
 | 404 not found | Banner + back link |
 | 409 duplicate email | Banner + field error on team form |
+| 409 cannot delete user | Banner on the team page; the user stays in the table |
 | Network failure | Generic connection error banner |
 
 ## Navigation Map

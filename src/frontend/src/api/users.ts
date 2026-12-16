@@ -28,3 +28,7 @@ export async function updateUser(id: number, input: UserUpdateInput): Promise<Us
     body: JSON.stringify(input),
   });
 }
+
+export async function deleteUser(id: number): Promise<void> {
+  return apiFetch<void>(`/api/users/${id}`, { method: "DELETE" });
+}

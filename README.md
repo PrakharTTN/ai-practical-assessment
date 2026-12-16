@@ -168,7 +168,7 @@ See [test-results.md](./test-results.md) for latest run (**165** backend + **23*
 - JWT authentication with session restore (`/api/auth/me`)
 - Ticket CRUD, comments, status state machine, CSV export
 - Search/filter on ticket list
-- Admin team management: create and edit users at `/users`
+- Admin team management: create, edit, and delete users at `/users`
 - Docker Compose full stack for local verification
 
 ## Environment Variables

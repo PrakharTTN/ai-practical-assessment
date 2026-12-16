@@ -1,8 +1,9 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { fetchUsers } from "../api/auth";
 import { ApiError, getFieldErrors } from "../api/client";
-import { createUser, updateUser } from "../api/users";
+import { createUser, deleteUser, updateUser } from "../api/users";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { useAuth } from "../context/AuthContext";
 import type { User, UserRole } from "../types/api";
 
 function formatRole(role: UserRole): string {
@@ -17,12 +18,14 @@ const EMPTY_FORM = {
 };
 
 export function UsersPage() {
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [editingUser, setEditingUser] = useState<User | null>(null);
 
   const [name, setName] = useState(EMPTY_FORM.name);
@@ -97,6 +100,28 @@ export function UsersPage() {
       }
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(user: User) {
+    if (user.id === currentUser?.id || deletingId !== null) return;
+    const confirmed = window.confirm(
+      `Delete ${user.name}? They will no longer be able to sign in. Tickets assigned to them will become unassigned.`,
+    );
+    if (!confirmed) return;
+
+    setError(null);
+    setSuccess(null);
+    setDeletingId(user.id);
+    try {
+      await deleteUser(user.id);
+      if (editingUser?.id === user.id) resetForm();
+      setSuccess(`${user.name} was deleted.`);
+      await loadUsers();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.body.message : "Failed to delete user.");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -231,9 +256,24 @@ export function UsersPage() {
                           type="button"
                           className="btn btn-ghost btn-sm"
                           onClick={() => startEdit(u)}
-                          disabled={submitting}
+                          disabled={submitting || deletingId !== null}
                         >
                           Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm btn-danger-text"
+                          onClick={() => handleDelete(u)}
+                          disabled={
+                            submitting || deletingId !== null || u.id === currentUser?.id
+                          }
+                          title={
+                            u.id === currentUser?.id
+                              ? "You can't delete your own account"
+                              : `Delete ${u.name}`
+                          }
+                        >
+                          {deletingId === u.id ? "Deleting…" : "Delete"}
                         </button>
                       </td>
                     </tr>
