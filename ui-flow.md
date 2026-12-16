@@ -109,7 +109,7 @@ App shell uses card-based panels, data tables, and consistent styling with the l
 1. The bottom-right button opens the panel. It starts with "Welcome to the AI assistant. How can I help you?"
 2. User types a question (Enter sends, Shift+Enter adds a line) → `POST /api/assistant/ask`
 3. The panel shows only the reply, as a chat message. Document names, citations, and similarity scores stay on the server and are not shown
-4. Knowledge-base answers come only from the knowledge pack. Ticket questions use live ticket data through the ticket tools (see item 6)
+4. The chat keeps the last 8 turns of each conversation for up to 2 hours, so a follow-up such as "who is it assigned to?" can refer to the ticket just discussed. Knowledge-base answers come only from the knowledge pack. Memory is lost when the backend restarts
 5. A short name or email, such as "john", lists every matching person with their email. Clicking one sets them as the assignee for this chat; Clear removes that choice. A normal question still goes to the knowledge base
 6. Ticket questions ("what tickets are open", "create a ticket for the printer") are answered with the ticket tools as the signed-in user. The model can read tickets and propose changes; it cannot confirm them
 7. A proposed change shows its summary with **Confirm** and **Cancel** buttons. Typing "yes" or "no" does the same while it is waiting. The result appears as a message, and the proposal is closed

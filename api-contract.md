@@ -512,7 +512,7 @@ Auth: Bearer JWT required
 }
 ```
 
-- `conversation_id` — optional, up to 64 characters. The chat panel sends one id per session. A change proposed in a conversation can only be confirmed with the same id. Without it, a proposal is shown but cannot be confirmed later.
+- `conversation_id` — optional, up to 64 characters. The chat panel sends one id per session. A change proposed in a conversation can only be confirmed with the same id. Without it, a proposal is shown but cannot be confirmed later. The server keeps the last 8 turns of each conversation for the signed-in user (questions, answers, and the ticket lookups behind them) for up to 2 hours, so follow-up questions such as "who is it assigned to?" can refer to earlier turns. This memory is in-process only: it is lost on backend restart and is not shared between server workers.
 - `assignee_id` — optional. A person the user picked from the name lookup. It is passed to the model as the assignee for ticket changes that ask for one.
 
 ### Response `200`

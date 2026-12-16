@@ -26,8 +26,10 @@ class ScriptedModel:
         self.final_text = final_text
         self.results: list[dict] = []
         self.tool_names: list[str] = []
+        self.prompts: list[str] = []
 
     async def run_with_tools(self, *, system_instruction, prompt, tools, execute, max_steps):
+        self.prompts.append(prompt)
         self.tool_names = [tool.name for tool in tools]
         for name, args in self.script:
             self.results.append(await execute(name, args))
@@ -221,3 +223,54 @@ def test_a_refused_status_change_gets_no_proposal_and_the_models_reply_is_shown(
     assert model.results[0]["error"] == "invalid_status_transition"
     assert "in progress" in model.results[0]["message"]
     assert body["answer"]["answer"].startswith("It is open, so it has to go in progress")
+
+
+def test_a_follow_up_question_sees_the_ticket_from_the_previous_turn(client, admin_headers, model_with):
+    ticket_id = create_ticket(client, admin_headers, title=f"Follow {uuid.uuid4().hex[:8]}")["id"]
+    conversation = str(uuid.uuid4())
+    model = model_with(ScriptedModel([("get_ticket", {"ticket_id": ticket_id})], f"Ticket {ticket_id} is open."))
+    ask(client, admin_headers, f"What is the status of ticket {ticket_id}?", conversation)
+
+    model.script = [("get_ticket", {"ticket_id": ticket_id})]
+    model.final_text = "It is not assigned to anyone."
+    body = ask(client, admin_headers, "who is it assigned to?", conversation).json()
+
+    follow_up = model.prompts[-1]
+    assert "<conversation>" in follow_up
+    assert f"Ticket {ticket_id} is open." in follow_up
+    assert "get_ticket" in follow_up and str(ticket_id) in follow_up
+    assert "who is it assigned to?" in follow_up
+    assert body["answer"]["answer"] == "It is not assigned to anyone."
+
+
+def test_another_user_cannot_see_a_conversation_by_its_id(client, admin_headers, agent_headers, model_with):
+    ticket_id = create_ticket(client, admin_headers, title=f"Private {uuid.uuid4().hex[:8]}")["id"]
+    conversation = str(uuid.uuid4())
+    model = model_with(ScriptedModel([("get_ticket", {"ticket_id": ticket_id})], f"Ticket {ticket_id} is open."))
+    ask(client, admin_headers, f"status of ticket {ticket_id}", conversation)
+
+    ask(client, agent_headers, "who is it assigned to?", conversation)
+
+    assert "<conversation>" not in model.prompts[-1]
+    assert f"Ticket {ticket_id} is open." not in model.prompts[-1]
+
+
+def test_a_confirmed_change_is_remembered_for_follow_up_questions(client, admin_headers, model_with):
+    title = f"Remembered {uuid.uuid4().hex[:8]}"
+    conversation = str(uuid.uuid4())
+    model = model_with(
+        ScriptedModel(
+            [("create_ticket", {"title": title, "description": "Noted.", "priority_label": "P3"})],
+            "I've prepared the ticket. Confirm to create it.",
+        )
+    )
+    body = ask(client, admin_headers, "create a ticket called " + title, conversation).json()
+    done = decide(client, admin_headers, body["proposal"]["pending_id"], conversation, "confirm")
+    assert done.status_code == 200, done.text
+    model.script = [("search_tickets", {"query": title})]
+    model.final_text = "Its priority is P3."
+
+    ask(client, admin_headers, "what priority is it?", conversation)
+
+    assert "[confirm the proposed change]" in model.prompts[-1]
+    assert done.json()["message"] in model.prompts[-1]

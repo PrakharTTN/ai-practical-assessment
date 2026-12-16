@@ -57,6 +57,7 @@ Rules:
 4. Never put excerpt ids, file names, scores, or phrases like "according to the documentation" in "answer".
 5. In "citations", list the id of every excerpt you relied on for a grounded or partial answer, copied exactly. Never invent an id. Leave the list empty for "chat" and "insufficient".
 6. You have no access to live ticket data. Do not report the contents or status of any specific ticket.
+7. The conversation block, if present, holds earlier turns. Use it only to understand what a follow-up refers to. Facts still come only from the excerpts.
 """
 
 Status = Literal["grounded", "partial", "insufficient", "chat"]
@@ -85,12 +86,13 @@ class AssistantAnswer:
     reason: str | None = None  # set when the model's reply was replaced: why it was not trusted
 
 
-def build_prompt(question: str, chunks: list[EvidenceChunk]) -> str:
+def build_prompt(question: str, chunks: list[EvidenceChunk], history: str | None = None) -> str:
     excerpts = "\n\n".join(
         f'<excerpt id="{c.chunk_id}" source="{c.source}" section="{c.section}">\n{c.text}\n</excerpt>'
         for c in chunks
     )
-    return f"<excerpts>\n{excerpts}\n</excerpts>\n\n<question>\n{question}\n</question>"
+    conversation = f"<conversation>\n{history}\n</conversation>\n\n" if history else ""
+    return f"{conversation}<excerpts>\n{excerpts}\n</excerpts>\n\n<question>\n{question}\n</question>"
 
 
 def parse_model_answer(raw: str) -> ModelAnswer:
@@ -147,6 +149,7 @@ def answer_from_retrieval(
     retrieval: RetrievalResult,
     *,
     llm: LLMClient | None = None,
+    history: str | None = None,
 ) -> AssistantAnswer:
     if not retrieval.grounded:
         return _abstain(reason="no_evidence")  # no model call: nothing relevant to send
@@ -154,7 +157,7 @@ def answer_from_retrieval(
     client = llm if llm is not None else get_default_client()
     raw = client.generate(
         system_instruction=SYSTEM_INSTRUCTION,
-        prompt=build_prompt(question, retrieval.chunks),
+        prompt=build_prompt(question, retrieval.chunks, history),
         response_schema=ModelAnswer,
     )
     return validate(parse_model_answer(raw), retrieval.chunks)

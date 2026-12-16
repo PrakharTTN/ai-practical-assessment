@@ -54,6 +54,7 @@ class AskResult:
     answer: AssistantAnswer | None
     answer_error: AnswerError | None
     proposal: dict[str, str] | None = None  # a change waiting for the user's confirmation
+    tool_notes: tuple[str, ...] = ()  # ticket lookups behind the answer, kept for follow-up questions
 
 
 def _tool_client(llm: LLMClient | None) -> ToolCallingClient | None:
@@ -73,6 +74,7 @@ def ask(
     actor_id: int | None = None,
     conversation_id: str | None = None,
     assignee_note: str | None = None,
+    history: str | None = None,
 ) -> AskResult:
     # Greetings are not searches. Skip retrieval so a "Hi" cannot surface documents.
     spoken = small_talk_reply(question)
@@ -84,6 +86,7 @@ def ask(
         )
 
     tool_text = ""
+    tool_notes: tuple[str, ...] = ()
     tools = _tool_client(llm) if actor_id is not None and conversation_id else None
     if tools is not None:
         try:
@@ -93,6 +96,7 @@ def ask(
                 conversation_id=conversation_id,
                 llm=tools,
                 assignee_note=assignee_note,
+                history=history,
             )
         except LLMUnavailableError:
             return AskResult(
@@ -108,12 +112,14 @@ def ask(
                     answer=AssistantAnswer(status="chat", answer=TOOL_NO_REPLY, citations=()),
                     answer_error="malformed_response",
                     proposal=turn.proposal,
+                    tool_notes=turn.tool_notes,
                 )
             return AskResult(
                 retrieval=empty,
                 answer=AssistantAnswer(status="chat", answer=turn.text, citations=()),
                 answer_error=None,
                 proposal=turn.proposal,
+                tool_notes=turn.tool_notes,
             )
         # No tool was needed. The model's text (for example, a question about missing ticket
         # details) is kept as a fallback in case the knowledge base has nothing to say.
@@ -124,6 +130,7 @@ def ask(
                 retrieval=RetrievalResult(query=question.strip(), chunks=[]),
                 answer=AssistantAnswer(status="chat", answer=tool_text, citations=()),
                 answer_error=None,
+                tool_notes=turn.tool_notes,
             )
 
     retrieval = retrieve(question)
@@ -134,7 +141,7 @@ def ask(
         return AskResult(retrieval=retrieval, answer=None, answer_error="llm_not_configured")
 
     try:
-        answer = answer_from_retrieval(question, retrieval, llm=llm)
+        answer = answer_from_retrieval(question, retrieval, llm=llm, history=history)
     except LLMUnavailableError:
         return AskResult(retrieval=retrieval, answer=None, answer_error="llm_unavailable")
     except MalformedLLMResponseError:
@@ -147,5 +154,6 @@ def ask(
             retrieval=retrieval,
             answer=AssistantAnswer(status="chat", answer=tool_text, citations=()),
             answer_error=None,
+            tool_notes=tool_notes,
         )
     return AskResult(retrieval=retrieval, answer=answer, answer_error=None)
