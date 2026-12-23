@@ -39,8 +39,8 @@ docker compose up --build
 
 # Tests
 docker compose up -d postgres
-pytest tests/backend -v          # 45 tests
-cd src/frontend && npm test      # 14 tests
+pytest tests/backend -v          # 256 tests
+cd src/frontend && npm test      # 28 tests
 ```
 
 See [README.md](./README.md) for native setup, environment variables, and troubleshooting.
@@ -51,6 +51,7 @@ See [README.md](./README.md) for native setup, environment variables, and troubl
 |----------|---------|
 | [README.md](./README.md) | Setup and run instructions |
 | [acceptance-criteria.md](./acceptance-criteria.md) | Definition of done checklist |
+| [docs/screenshots/](./docs/screenshots/README.md) | README screenshots of the Support assistant (`Chat1.png`, `Chat2.png`) |
 | [test-results.md](./test-results.md) | Test and verification evidence |
 | [reflection.md](./reflection.md) | Honest reflection on AI usage |
 | [pr-description.md](./pr-description.md) | PR-style submission summary |

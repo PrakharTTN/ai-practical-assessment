@@ -62,7 +62,8 @@
 3. **Create:** fill name, email, password, role (Support or Admin) → `POST /api/users`
 4. **Edit:** click Edit on a row → form switches to edit mode; password optional (blank = unchanged)
 5. Save → `PATCH /api/users/{id}`; Cancel clears edit mode
-6. Support agents redirected away from `/users` (no nav link)
+6. **Delete:** click Delete on a row → confirm. The signed-in admin's own row has Delete disabled. `DELETE /api/users/{id}` removes the account. Tickets they were assigned to stay and become unassigned. If they created a ticket or a comment, the request is refused and the banner explains why.
+7. Support agents redirected away from `/users` (no nav link)
 
 ## CSV Export Flow
 
@@ -81,6 +82,7 @@
 | 400 invalid status | Banner on detail page; status unchanged |
 | 404 not found | Banner + back link |
 | 409 duplicate email | Banner + field error on team form |
+| 409 cannot delete user | Banner on the team page; the user stays in the table |
 | Network failure | Generic connection error banner |
 
 ## Navigation Map
@@ -98,4 +100,17 @@
 
 Sticky header: **Support Desk** brand | Tickets | New Ticket | Team *(admin)* | user chip (name + role) | Sign out
 
+A chat button sits at the bottom right of every protected page. It opens a panel over the current page; there is no assistant route.
+
 App shell uses card-based panels, data tables, and consistent styling with the login page (gradient background, rounded panels, focus states).
+
+## Knowledge Assistant Flow
+
+1. The bottom-right button opens the panel over a dimmed backdrop. The header shows **Support assistant**; the first message explains tickets and how-to help
+2. User types a question (Enter sends, Shift+Enter adds a line) → `POST /api/assistant/ask`
+3. The panel shows only the reply, as a chat message. Document names, citations, and similarity scores stay on the server and are not shown
+4. The chat keeps the last 8 turns of each conversation for up to 2 hours, so a follow-up such as "who is it assigned to?" can refer to the ticket just discussed. Knowledge-base answers come only from the knowledge pack. Memory is lost when the backend restarts
+5. A short name or email, such as "john", lists every matching person with their email. Clicking one sets them as the assignee for this chat; Clear removes that choice. A normal question still goes to the knowledge base
+6. Ticket questions ("what tickets are open", "create a ticket for the printer") are answered with the ticket tools as the signed-in user. The model can read tickets and propose changes; it cannot confirm them
+7. A proposed change shows its summary with **Confirm** and **Cancel** buttons. Typing "yes" or "no" does the same while it is waiting. The result appears as a message, and the proposal is closed
+8. API failures (for example the index not built) appear as an error message in the thread

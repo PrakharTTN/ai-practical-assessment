@@ -13,6 +13,9 @@ class Ticket(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
+    # P1–P4 label from the knowledge base. P1 and P2 both map to priority "high";
+    # the label keeps them distinct. Null when the ticket was created without one.
+    priority_label: Mapped[str | None] = mapped_column(String(2), nullable=True)
     priority: Mapped[TicketPriority] = mapped_column(
         Enum(TicketPriority, name="ticket_priority", native_enum=True, values_callable=lambda x: [e.value for e in x]),
         nullable=False,

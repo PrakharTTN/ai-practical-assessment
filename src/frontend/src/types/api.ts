@@ -60,3 +60,54 @@ export interface TicketUpdateInput {
   priority?: TicketPriority;
   assigned_to_id?: number | null;
 }
+
+export interface AssistantEvidence {
+  chunk_id: string;
+  source: string;
+  section: string;
+  text: string;
+  score: number;
+  keyword_score: number;
+}
+
+export type AssistantAnswerStatus = "grounded" | "partial" | "insufficient" | "chat";
+
+export interface AssistantAnswer {
+  status: AssistantAnswerStatus;
+  answer: string;
+  citations: string[];
+  reason: string | null;
+}
+
+export type AssistantAnswerError =
+  | "llm_not_configured"
+  | "llm_unavailable"
+  | "malformed_response";
+
+export interface PersonChoice {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+}
+
+export interface AssistantProposal {
+  pending_id: string;
+  summary: string;
+}
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface AssistantReply {
+  question: string;
+  retrieval: { mode: "hybrid" | "dense"; top_k: number; min_score: number };
+  evidence_found: boolean;
+  evidence: AssistantEvidence[];
+  answer: AssistantAnswer | null;
+  answer_error: AssistantAnswerError | null;
+  choices: PersonChoice[];
+  proposal: AssistantProposal | null;
+}

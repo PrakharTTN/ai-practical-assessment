@@ -12,16 +12,22 @@ app/
   deps.py              # get_current_user, require_admin
   exceptions.py        # AppError unified error type
   seed.py              # Idempotent seed script
-  models/              # User, Ticket, Comment + enums
+  models/              # User, Ticket, Comment, PendingAction + enums
   schemas/             # Pydantic request/response models
+  mcp/server.py        # stdio MCP tools; identity comes from the parent process
   services/
     auth.py            # bcrypt + JWT encode/decode
+    ticket_service.py  # ticket operations shared by REST and MCP
     ticket_state_machine.py   # Single status enforcement point
+    pending_actions.py # proposed writes, applied only after confirmation
+    assistant/         # routing, Gemini, grounded answers, tool loop, memory
+    rag/               # chunking, embeddings, Chroma, hybrid retrieval
   routers/
     auth.py            # POST /api/auth/login, GET /api/auth/me
-    users.py           # GET/POST/PATCH /api/users (admin create/update)
+    users.py           # GET/POST/PATCH/DELETE /api/users (admin writes)
     tickets.py         # CRUD, status, comments, CSV export
-alembic/               # Migrations (001_initial_schema)
+    assistant.py       # POST /api/assistant/ask and /actions/{id}
+alembic/               # Migrations (001 initial schema, 002 priority label + pending actions)
 ```
 
 ## Run locally
@@ -51,4 +57,6 @@ Full setup: [database/setup-notes.md](../../database/setup-notes.md).
 
 ## Tests
 
-From repo root: `pytest tests/backend -v` (45 tests). See [tests/README.md](../../tests/README.md).
+From repo root: `pytest tests/backend -v` (256 tests). See [tests/README.md](../../tests/README.md).
+
+The assistant needs `GEMINI_API_KEY` in the environment. Without it, ticket tools and grounded answers report that the model is not configured. Build the knowledge index with `python -m app.services.rag.ingest`. The MCP server is not started on its own: the assistant starts `python -m app.mcp.server` per question.

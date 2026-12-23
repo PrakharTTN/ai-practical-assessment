@@ -4,6 +4,8 @@ All protected routes require header: `Authorization: Bearer <access_token>`
 
 Error shape: `{ "error": "<code>", "message": "<text>", "details": {} }`
 
+**Ticket access rule (all ticket and comment routes):** a user may access a ticket only if they are an `admin`, the ticket's creator (`created_by`), or its assignee (`assigned_to`). Everyone else receives `404 not_found` (identical to a missing ticket, so ticket existence is not disclosed); list/search results are filtered to accessible tickets. The same rule is enforced for the AI assistant's tools.
+
 ---
 
 ## Endpoint: Health Check
@@ -205,12 +207,35 @@ All fields optional; at least one required. Omit `password` to leave it unchange
 
 ---
 
+## Endpoint: Delete User
+
+Method: DELETE  
+Path: `/api/users/{id}`  
+Purpose: Remove an admin or support agent (admin only)  
+Auth: Bearer JWT — **admin role required**
+
+### Response `204`
+
+Empty body.
+
+Tickets assigned to the user stay and become unassigned. Pending assistant actions for that user are removed with the account.
+
+### Error Responses
+
+- `401 unauthorized`
+- `403 forbidden` — caller is not admin
+- `404 not_found` — user id does not exist
+- `409 cannot_delete_self` — an admin cannot delete the account they are signed in with
+- `409 user_in_use` — the user created a ticket or a comment. Those records keep their author, so the account stays.
+
+---
+
 ## Endpoint: List Tickets
 
 Method: GET  
 Path: `/api/tickets`  
 Purpose: List tickets with optional search/filter  
-Auth: Bearer JWT required
+Auth: Bearer JWT required — returns only tickets the caller can access (admins see all; others see tickets they created or are assigned to)
 
 ### Request
 
@@ -344,7 +369,7 @@ Auth: Bearer JWT required
 ### Error Responses
 
 - `401 unauthorized`
-- `404 not_found` — ticket does not exist
+- `404 not_found` — ticket does not exist, or caller is not an admin, the creator or the assignee
 
 ---
 
@@ -374,12 +399,13 @@ Updated ticket object (without comments list populated on patch response — inc
 ### Validation Rules
 
 - `status` — **not accepted**; use status endpoint
+- `priority_label` — optional, one of `P1`–`P4`; sets `priority` (P1/P2 → `high`, P3 → `medium`, P4 → `low`) and stores the label. A plain `priority` change clears `priority_label`.
 - `assigned_to_id` — must reference existing user if not null
 
 ### Error Responses
 
 - `401 unauthorized`
-- `404 not_found` — ticket or assignee not found
+- `404 not_found` — ticket or assignee not found, or caller has no access to the ticket
 - `422 validation_error` — empty body or invalid fields
 
 ---
@@ -428,7 +454,7 @@ Same-status and all other transitions are rejected.
 ```
 
 - `401 unauthorized`
-- `404 not_found`
+- `404 not_found` — ticket not found, or caller has no access to the ticket
 
 ---
 
@@ -467,5 +493,102 @@ Auth: Bearer JWT required
 ### Error Responses
 
 - `401 unauthorized`
-- `404 not_found` — ticket does not exist
+- `404 not_found` — ticket does not exist, or caller has no access to the ticket
 - `422 validation_error` — empty message
+
+---
+
+## Endpoint: Ask the Knowledge Assistant
+
+`POST /api/assistant/ask` — JWT required (any authenticated user). Answers from the synthetic support knowledge base and does not change tickets. A short name or email (for example `john`, or `assign to john`) is answered from the user directory instead: matching people come back in `choices`, with no knowledge-base search.
+
+### Request
+
+```json
+{
+  "question": "A user says they can't see their ticket. What should I check?",
+  "conversation_id": "7d1c2a0e-6a51-4f0e-9d7b-2f1d0e5c9a10",
+  "assignee_id": null
+}
+```
+
+- `conversation_id` — optional, up to 64 characters. The chat panel sends one id per session. A change proposed in a conversation can only be confirmed with the same id. Without it, a proposal is shown but cannot be confirmed later. The server keeps the last 8 turns of each conversation for the signed-in user (questions, answers, and the ticket lookups behind them) for up to 2 hours, so follow-up questions such as "who is it assigned to?" can refer to earlier turns. This memory is in-process only: it is lost on backend restart and is not shared between server workers.
+- `assignee_id` — optional. A person the user picked from the name lookup. It is passed to the model as the assignee for ticket changes that ask for one.
+
+### Response `200`
+
+```json
+{
+  "question": "A user says they can't see their ticket. What should I check?",
+  "retrieval": { "mode": "hybrid", "top_k": 6, "min_score": 0.2 },
+  "evidence_found": true,
+  "evidence": [
+    {
+      "chunk_id": "06_troubleshooting.md:1",
+      "source": "06_troubleshooting.md",
+      "section": "Troubleshooting Guide",
+      "text": "**Ticket not visible:** ...",
+      "score": 0.5905,
+      "keyword_score": 2.59
+    }
+  ],
+  "answer": {
+    "status": "grounded",
+    "answer": "...",
+    "citations": ["06_troubleshooting.md:1"],
+    "reason": null
+  },
+  "answer_error": null,
+  "choices": [],
+  "proposal": null
+}
+```
+
+`proposal` is set when the model proposed a change through a ticket tool, as `{ "pending_id", "summary" }`. Nothing has been saved yet: the caller confirms or cancels it with the endpoint below.
+
+- At most one change is proposed per question. A second change in the same question is refused, so the Confirm button always matches what the reply says. The user asks for the next change after confirming or cancelling.
+- `summary` names people by name and email, never by user id, and says statuses in words ("in progress").
+- A status change is checked against the ticket lifecycle when it is proposed, not when it is confirmed. A change the lifecycle does not allow (for example `open` to `closed`) gets no proposal. The reply explains the allowed steps ("open → in progress → resolved → closed"), and the state machine itself is unchanged. If the ticket changes between proposal and confirmation, the confirm call returns `400 invalid_status_transition` with the same plain-words explanation.
+- An unknown assignee is refused when the change is proposed.
+
+`choices` is a list of `{id, name, email, role}` when the question is a name or email lookup, and `[]` otherwise. At most 8 people are returned. The reply asks the caller to choose one; nothing is assigned until a later confirmed action uses the chosen id.
+
+- `evidence` — chunks that passed the dense similarity floor, best first (at most `top_k`). Always returned, even when no model is available.
+- `answer.status` — `grounded`, `partial`, `insufficient`, or `chat`. `citations` are chunk ids validated against `evidence`; the backend rejects any answer that cites a chunk that was not retrieved. `chat` is a conversational reply (a greeting, or a list of people to choose from) and has no citations.
+- `answer.reason` — set when the model's reply was replaced by a fixed abstention: `no_evidence` (nothing passed the floor, model not called), `invalid_citation`, `no_citations`, `empty_answer`.
+- `answer` is `null` and `answer_error` is set when no model answer is available: `llm_not_configured` (no `GEMINI_API_KEY`), `llm_unavailable` (network, quota, timeout), `malformed_response` (reply was not the expected JSON).
+
+### Error Responses
+
+- `401 unauthorized`
+- `422 validation_error` — `question` missing, blank, or longer than 1000 characters
+- `503 knowledge_base_unavailable` — the index has not been built (`python -m app.services.rag.ingest`)
+
+---
+
+## Endpoint: Confirm or Cancel an Assistant Proposal
+
+Method: POST  
+Path: `/api/assistant/actions/{pending_id}`  
+Auth: Bearer JWT required. Only the user who made the proposal, in the same conversation, can act on it.
+
+### Request
+
+```json
+{ "conversation_id": "7d1c2a0e-6a51-4f0e-9d7b-2f1d0e5c9a10", "decision": "confirm" }
+```
+
+`decision` is `confirm` or `cancel`. The model cannot call this endpoint: `confirm_action` and `cancel_action` are not offered to it.
+
+### Response `200`
+
+```json
+{ "ok": true, "message": "Created ticket 12 at P2." }
+```
+
+### Error Responses
+
+- `401 unauthorized`
+- `404 not_found` — no such proposal, or it belongs to another user or conversation
+- `409 already_resolved` — already confirmed or cancelled
+- `409 expired` — older than 30 minutes; nothing was changed

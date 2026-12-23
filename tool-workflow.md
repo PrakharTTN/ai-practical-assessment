@@ -31,8 +31,8 @@
 
 ## How I Validate AI-Generated Code
 
-- `pytest tests/backend` on real PostgreSQL (45 tests)
-- `npm test` + `npm run build` for frontend
+- `pytest tests/backend` on real PostgreSQL (256 tests at the latest run)
+- `npm test` + `npm run build` for frontend (28 component tests)
 - Docker full-stack smoke via `docker-up-local` skill
 - Manual browser verification for UI flows (user confirmed team management + styling)
 - Code review passes documented in `code-review-notes.md` and `review-fixes.md`

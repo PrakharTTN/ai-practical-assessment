@@ -24,7 +24,7 @@ We are building Core features first, plus **JWT authentication** (assessment Str
 
 ### Tickets
 - **Create:** title, description, priority (low | medium | high); status defaults to `open`; `createdBy` = authenticated user
-- **List:** all tickets from DB; at least one search or filter (e.g. by status, priority, or title substring)
+- **List:** tickets the caller may see; at least one search or filter (status, priority, or title substring). An admin sees every ticket. Anyone else sees tickets they created or are assigned to. A hidden ticket is `404`, the same as a missing one
 - **Detail:** single ticket with comments, assignee, timestamps
 - **Update:** title, description, priority, `assignedTo` — **status is not updatable via this endpoint**
 - **Status change:** dedicated `PATCH /api/tickets/{id}/status` enforced by state machine service
@@ -36,8 +36,9 @@ We are building Core features first, plus **JWT authentication** (assessment Str
 
 ### Users
 - Default admin seeded on first startup (`admin@admin.com` / `admin`) — documented in `database/seed-data/README.md`
-- Admin can create and edit users (admin or support role) via `/users` UI and API
-- Support agents can list users (assignee picker) but cannot create/edit users
+- Admin can create, edit, and delete users (admin or support role) via `/users` UI and API
+- Delete is refused for the signed-in admin's own account, and for a user who created a ticket or a comment. Assignments are cleared
+- Support agents can list users (assignee picker) but cannot create, edit, or delete users
 - `assignedTo` references any user; nullable (unassigned ticket allowed)
 
 ### Status State Machine (signature area)
@@ -52,7 +53,12 @@ Canonical values: `open`, `in_progress`, `resolved`, `closed`, `cancelled`
 | `closed` | *(terminal — no transitions)* |
 | `cancelled` | *(terminal — no transitions)* |
 
-Backend is the authority. Frontend shows only valid next actions for the current status.
+Backend is the authority. Frontend shows only valid next actions for the current status. The assistant uses the same rules: a status it cannot apply is refused when proposed, and the reply names the allowed steps. `open` does not go straight to `closed`.
+
+### Knowledge assistant
+- How-to questions are answered from the Markdown knowledge pack, with citations checked against the chunks that were retrieved
+- Live ticket questions use MCP tools running as the signed-in user. A write is stored as a proposal and applied only when that user confirms it in the same conversation
+- A short name or email lists matching people. The chat keeps the last 8 turns per user and conversation for 2 hours, in the backend process only
 
 ## Non-Functional Requirements
 
@@ -69,7 +75,7 @@ Backend is the authority. Frontend shows only valid next actions for the current
 ## Assumptions
 
 1. Single-tenant internal tool — no org/team scoping
-2. All authenticated users can view all tickets (no row-level read restriction in Core)
+2. Ticket visibility is row-level: admin, creator, or assignee. This replaced the earlier "everyone sees every ticket" assumption
 3. Any authenticated user can update any ticket and add comments (no role-based write restrictions unless added as Stretch)
 4. `assignedTo` can be any seeded user or null; assignee change does not auto-transition status
 5. Search/filter is server-side query param on list endpoint (not client-only filtering)
@@ -86,7 +92,7 @@ Backend is the authority. Frontend shows only valid next actions for the current
 | 3 | Can resolved tickets be reopened? | **No** — not in allowed transitions |
 | 4 | Same-status transition (open → open)? | **Reject** — treat as invalid/no-op failure |
 | 5 | Who can export CSV? | Authenticated user; only their `createdBy` tickets |
-| 6 | Delete ticket or comment? | **Out of scope** for Core unless added later |
+| 6 | Delete ticket or comment? | **Out of scope.** Deleting a user is in scope, with the limits in the Users section |
 
 ## Edge Cases
 

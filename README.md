@@ -59,6 +59,20 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 Verify: http://localhost:8000/api/health · API docs: http://localhost:8000/docs
 
+#### AI assistant knowledge base (RAG)
+
+Build the vector index from the Markdown pack in `data/support_assistant_rag_knowledge_base/`:
+
+```bash
+cd src/backend
+python -m app.services.rag.ingest          # rebuilds only if the pack or embedding model changed
+python -m app.services.rag.ingest --force  # always rebuild
+```
+
+The index is written to `data/chroma/` (git-ignored). The first run downloads the local embedding
+model (`sentence-transformers/all-MiniLM-L6-v2`), so it needs network access once. Paths are set by
+`KNOWLEDGE_BASE_DIR` and `CHROMA_PATH` and resolve from the repo root unless absolute.
+
 ### 3. Frontend
 
 ```bash
@@ -93,6 +107,21 @@ docker compose up --build
 | API health | http://localhost:8000/api/health |
 
 On first startup the backend entrypoint waits for PostgreSQL, runs migrations (`alembic upgrade head`), then seeds (`python -m app.seed`) when the database is empty. A default admin user is created (`admin@admin.com` / `admin`) — see [database/seed-data/README.md](./database/seed-data/README.md). Credentials are documented only; they are not displayed on the login page.
+
+### AI assistant knowledge base in Docker
+
+The backend container sees the knowledge pack at `/data/knowledge_base` (a **read-only** bind mount of
+`data/support_assistant_rag_knowledge_base/`) and keeps the vector index at `/data/chroma` in the named
+volume `chroma_data`. The embedding model is cached in the named volume `hf_cache`, so it is downloaded
+once. Build or refresh the index with:
+
+```bash
+docker compose exec backend python -m app.services.rag.ingest
+```
+
+The index survives `docker compose down` and container recreation. `docker compose down -v` also deletes
+`chroma_data` and `hf_cache`; run the ingest command again afterwards. The Docker index is separate from
+the local `data/chroma/` index by design (a host bind mount would leave root-owned files in the checkout).
 
 ### Rebuild after dependency changes
 
@@ -132,15 +161,26 @@ pytest tests/backend -v
 cd src/frontend && npm test
 ```
 
-See [test-results.md](./test-results.md) for latest run (**45** backend + **14** frontend tests passed).
+See [test-results.md](./test-results.md) for the latest recorded run (**256** backend + **28** frontend tests).
 
 ## Features
 
 - JWT authentication with session restore (`/api/auth/me`)
 - Ticket CRUD, comments, status state machine, CSV export
-- Search/filter on ticket list
-- Admin team management: create and edit users at `/users`
+- Search/filter on ticket list; a ticket is visible to an admin, its creator, or its assignee
+- Admin team management: create, edit, and delete users at `/users`
+- Floating **Support assistant**: answers how-to questions from the knowledge base, and reads or proposes ticket changes as the signed-in user. A change is saved only after you confirm it
 - Docker Compose full stack for local verification
+
+### Support assistant (C2)
+
+Floating **Support assistant** on the ticket list: ticket lookups, assignee proposals with confirm/cancel, and knowledge-base answers.
+
+![Support assistant — assignee proposal ready to confirm](./docs/screenshots/Chat1.png)
+
+![Support assistant — lifecycle how-to from the knowledge base](./docs/screenshots/Chat2.png)
+
+More screenshots and capture notes: [`docs/screenshots/`](./docs/screenshots/).
 
 ## Environment Variables
 
@@ -150,6 +190,10 @@ Copy `.env.example` to `.env` and adjust placeholders locally. Never commit `.en
 |----------|---------|
 | `DATABASE_URL` | PostgreSQL connection (use host `postgres` in Docker, `localhost` when running backend natively) |
 | `JWT_SECRET` | Signing key for auth tokens (placeholder in example) |
+| `GEMINI_API_KEY` | Gemini key for the assistant. Empty means ticket tools and grounded answers are unavailable; the API still responds |
+| `GEMINI_MODEL` | Gemini model name. Default `gemini-3.5-flash-lite` |
+| `KNOWLEDGE_BASE_DIR` | Markdown knowledge pack. Default `data/support_assistant_rag_knowledge_base` |
+| `CHROMA_PATH` | Vector index directory. Default `data/chroma` (named volume `/data/chroma` in Docker) |
 | `VITE_API_URL` | Frontend → backend URL (`http://localhost:8000` for browser) |
 
 ## Documentation

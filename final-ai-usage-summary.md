@@ -4,7 +4,7 @@
 
 **Tool:** Cursor Agent (Composer) with project rules (`.cursor/rules/*.mdc`), skills (`tool-specific/cursor-workflow/skills/*`), and lifecycle markdown artifacts as persistent context.
 
-**Project:** Support Ticket Management System — FastAPI + PostgreSQL + React/Vite assessment.
+**Project:** Support Ticket Management System — FastAPI + PostgreSQL + React/Vite assessment, plus **C2 Support assistant** (RAG, Gemini, MCP tools, chat widget).
 
 **Approach:** Milestone-driven (M1–M7), contract-first API, real-DB integration tests, docs updated in the same session as code changes.
 

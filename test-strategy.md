@@ -11,12 +11,16 @@ Integration tests against **real PostgreSQL** via FastAPI `TestClient`. No SQLit
 | Tickets CRUD + filter | `tests/backend/integration/test_api_tickets.py` | Done |
 | CSV export | `tests/backend/integration/test_api_export.py` | Done |
 | State machine | `tests/backend/integration/test_ticket_status_transitions.py` | Done |
-| User management | `tests/backend/integration/test_api_users.py` | Done |
-| Frontend component | `src/frontend/src/**/*.test.ts(x)` (Vitest + RTL) | Done |
+| User management | `tests/backend/integration/test_api_users.py` | Done, including delete |
+| Ticket access | `tests/backend/integration/test_ticket_authorization.py` | Done |
+| Knowledge base | `tests/backend/unit/test_rag_*.py`, `tests/backend/integration/test_rag_*.py` | Done |
+| Grounded answers | `tests/backend/unit/test_grounded_answer.py`, `tests/backend/integration/test_grounded_answer.py` | Done, with a fake model |
+| Assistant tools | `tests/backend/integration/test_mcp_tools.py`, `test_assistant_tools.py`, `test_assistant_api.py` | Done, with a scripted model and a real MCP process |
+| Frontend component | `src/frontend/src/**/*.test.ts(x)` (Vitest + RTL), including the chat panel | Done |
 
 ## Unit Tests
 
-State machine logic is covered via API integration tests (hits `ticket_state_machine.py` through `PATCH /api/tickets/{id}/status`). Dedicated unit tests for the service module are optional.
+State machine logic is covered via API integration tests (hits `ticket_state_machine.py` through `PATCH /api/tickets/{id}/status`). `tests/backend/unit/test_transition_explanation.py` checks the plain-words refusal the assistant shows. The assistant, retrieval, and Gemini client have their own unit tests and never call the network.
 
 ## Component Tests
 
@@ -45,7 +49,9 @@ Run: `pytest tests/backend -v` (requires PostgreSQL on port 5432)
 
 - [x] Admin can create user; new user can log in
 - [x] Admin can update user fields and password
-- [x] Agent forbidden from create/update (403)
+- [x] Agent forbidden from create, update, and delete (403)
+- [x] Admin can delete a user who has not created a ticket or a comment
+- [x] Delete is refused for the caller's own account and for a user who created a ticket (409)
 - [x] Duplicate email on create/update (409)
 - [x] `GET /api/auth/me` returns profile for session restore
 
@@ -62,8 +68,8 @@ Run: `pytest tests/backend -v` (requires PostgreSQL on port 5432)
 ## Manual Verification
 
 - [x] Full Docker stack (`docker compose up --build`)
-- [x] Browser walkthrough: login, tickets, export, team management
-- [x] User-confirmed: create/edit users and UI styling
+- [x] Browser walkthrough: login, tickets, export, team management, and the chat panel
+- [x] User-confirmed: create, edit, and delete users; the assistant's ticket tools and follow-up questions
 
 ## Tests Not Covered (and why)
 
@@ -72,6 +78,6 @@ Run: `pytest tests/backend -v` (requires PostgreSQL on port 5432)
 | E2E browser automation | Out of scope; manual + component tests sufficient |
 | Load/performance | Out of assessment scope |
 | Role-based ticket write restrictions | Not required; all authenticated users can edit tickets |
-| Ticket/comment delete | Out of Core scope |
+| Ticket/comment delete | Out of scope. User delete is implemented and tested |
 | Concurrent status updates | Documented edge case; no optimistic locking in Core |
-| Delete user | Not implemented |
+| Live Gemini evaluation set | The 40-question set has not been scored against the real model. Tests use a fake |

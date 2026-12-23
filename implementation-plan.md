@@ -117,7 +117,7 @@ Build the Support Ticket Management System in thin vertical slices, proving the 
 | CSV export | Download button calling export endpoint |
 | Error UX | API `message` + field `details` mapping |
 | User management | Admin Team page: create + edit users |
-| Component tests | Vitest + RTL (14 tests) |
+| Component tests | Vitest + RTL (28 tests; includes chat panel) |
 | Default admin | `admin@admin.com` / `admin` on first seed; documented, not on login UI |
 
 **Done when:** Full manual walkthrough passes acceptance criteria; `ui-flow.md` matches implementation.
@@ -213,8 +213,12 @@ M1 Structure
 
 **Status:** Complete.
 
+### C2 assistant (after M7)
+
+Delivered on `feature/c2-ai-assistant`: knowledge-base retrieval, Gemini answers with citation checks, a floating chat panel, MCP ticket tools behind a confirmation step, name lookup, per-conversation memory, plain-text replies, and admin user delete. The ticket lifecycle is unchanged. See [design-notes.md](./design-notes.md) and [api-contract.md](./api-contract.md).
+
 ---
 
 ## Project complete
 
-All milestones M1–M7 delivered. See [candidate-info.md](./candidate-info.md) for submission index.
+Milestones M1–M7 and the C2 assistant are delivered. See [candidate-info.md](./candidate-info.md) for the submission index.

@@ -76,8 +76,23 @@ Use this as the definition-of-done checklist. Each item is verifiable via UI act
 
 - [x] Admin can create new users (admin or support role) via `/users` UI
 - [x] Admin can edit existing users (name, email, role, optional password reset)
-- [x] Support agents cannot access user create/update endpoints (403)
+- [x] Admin can delete a user from `/users`. The signed-in admin cannot delete their own account. A user who created a ticket or a comment cannot be deleted (409). Tickets assigned to a deleted user stay and become unassigned
+- [x] Support agents cannot access user create, update, or delete endpoints (403)
 - [x] Duplicate email rejected on create and update (409)
+
+## Ticket access
+
+- [x] A ticket is visible to an admin, its creator, or its assignee. Anyone else gets `404 not_found`, the same response as a missing ticket
+- [x] List, search, and the assistant's ticket tools use the same rule
+
+## Knowledge assistant
+
+- [x] A chat button on every protected page asks the knowledge base. Answers cite only retrieved chunks, and a question with no evidence is declined without calling the model
+- [x] Ticket questions are answered with ticket tools running as the signed-in user. The model cannot confirm its own change
+- [x] A proposed change shows Confirm and Cancel. Typing yes or no does the same. Nothing is saved until the user confirms
+- [x] A status change the lifecycle does not allow (for example `open` to `closed`) is refused when proposed, and the reply names the allowed steps
+- [x] The chat keeps the last 8 turns of a conversation for the signed-in user, for up to 2 hours, so a follow-up can refer to an earlier ticket
+- [x] Confirmations name people by name and email, and replies are plain text
 
 ## Testing
 
@@ -90,6 +105,7 @@ Use this as the definition-of-done checklist. Each item is verifiable via UI act
 
 ## Documentation
 
+- [x] README embeds Support assistant screenshots (`docs/screenshots/Chat1.png`, `Chat2.png`)
 - [x] README instructions bring up backend, frontend, and database from clean clone
 - [x] `.env.example` committed with placeholder values only; `.env` gitignored
 - [x] `api-contract.md` documents every implemented route including auth and errors
@@ -100,7 +116,7 @@ Use this as the definition-of-done checklist. Each item is verifiable via UI act
 
 - [x] Docker Compose starts postgres + backend + frontend (`docker-up-local` skill)
 - [x] OpenAPI/Swagger available at `/docs` and matches implemented routes
-- [x] Role-based access for user management (admin-only create/edit users)
+- [x] Role-based access for user management (admin-only create, edit, and delete users)
 - [ ] Role-based ticket transitions (e.g. only assignee can transition) — not implemented
 
 ## Definition of Done (submission)

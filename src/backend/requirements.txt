@@ -1,6 +1,8 @@
 fastapi>=0.109.0
 uvicorn[standard]>=0.27.0
-sqlalchemy>=2.0.0
+# <2.1: SQLAlchemy 2.1 makes plain "postgresql://" URLs default to the psycopg (v3) driver,
+# but this project uses psycopg2. Verified against 2.0.x (local venv and Docker).
+sqlalchemy>=2.0.0,<2.1
 alembic>=1.13.0
 psycopg2-binary>=2.9.9
 pydantic[email]>=2.5.0
@@ -9,3 +11,17 @@ python-jose[cryptography]>=3.3.0
 passlib[bcrypt]>=1.7.4
 bcrypt>=4.0.0,<4.1.0
 python-multipart>=0.0.6
+
+# AI assistant — RAG (Phase 2). Pinned: these are used for embeddings and the vector index.
+# torch is the CPU-only build: the default Linux wheel pulls several GB of CUDA libraries that
+# this project does not use. Requires the PyTorch CPU index.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+sentence-transformers==6.3.0
+chromadb==1.5.9
+
+# AI assistant — Gemini LLM (Phase 3). Pinned. Official Google SDK; used only in
+# app/services/assistant/gemini_client.py. Verified against the request and response types used there.
+google-genai==3.9.0
+# MCP server (stdio) for live ticket tools. The chat does not launch it yet.
+mcp==1.22.0

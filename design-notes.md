@@ -7,14 +7,19 @@ Browser (React/Vite :5173)
     │  JWT Bearer + JSON
     ▼
 FastAPI (:8000)
-    │  SQLAlchemy
-    ▼
-PostgreSQL (:5432)
+    │                         │
+    │  SQLAlchemy             │  one question
+    ▼                         ▼
+PostgreSQL (:5432)     Assistant
+                       │  how-to  → Chroma (local embeddings) → Gemini, citations checked in code
+                       │  tickets → Gemini function calls → MCP stdio server
+                       │            identity is the signed-in user, set by the backend
+                       └  a write is a pending_action until the user confirms it
 ```
 
-- **Frontend:** SPA with React Router; auth token in `sessionStorage`; profile via `/api/auth/me`
-- **Backend:** Layered — routers → services (state machine, auth) → models
-- **Database:** PostgreSQL with Alembic migrations + idempotent seed script
+- **Frontend:** SPA with React Router; auth token in `sessionStorage`; profile via `/api/auth/me`. The assistant is a panel on every protected page, not its own route
+- **Backend:** Layered — routers → services (state machine, auth, tickets, assistant) → models
+- **Database:** PostgreSQL with Alembic migrations + idempotent seed script. The vector index is Chroma on disk, not a Postgres table
 
 ## Frontend Design
 
@@ -22,9 +27,9 @@ PostgreSQL (:5432)
 
 ```
 src/frontend/src/
-  api/           # client.ts, auth.ts, tickets.ts, users.ts
+  api/           # client.ts, auth.ts, tickets.ts, users.ts, assistant.ts
   context/       # AuthContext (login/logout/token/user/role)
-  components/    # Layout, ProtectedRoute, AdminRoute, ErrorBanner
+  components/    # Layout, ProtectedRoute, AdminRoute, ErrorBanner, AssistantWidget
   pages/         # Login, TicketList, CreateTicket, TicketDetail, Users
   types/         # TypeScript API types
   utils/         # status transition helpers
@@ -45,7 +50,8 @@ src/frontend/src/
 
 - Auth: React Context + `sessionStorage`; `user` loaded on mount and after login
 - Ticket data: local component state, refetched after mutations
-- Team page: local form state with create/edit mode toggle
+- Team page: local form state with create/edit mode; delete asks for confirmation
+- Assistant: one conversation id per open panel; the chosen person and a waiting proposal live in component state
 - No global ticket store (assessment scope)
 
 ### UI / styling
@@ -69,28 +75,43 @@ src/frontend/src/
 | Module | Prefix | Responsibility |
 |--------|--------|----------------|
 | `auth.py` | `/api/auth` | Login, JWT issuance, current user profile |
-| `users.py` | `/api/users` | List users; admin create/update |
+| `users.py` | `/api/users` | List users; admin create, update, and delete |
 | `tickets.py` | `/api/tickets` | CRUD, status, comments, export |
+| `assistant.py` | `/api/assistant` | Ask the assistant; confirm or cancel a proposal |
 
 ### Services
 
 - `auth.py` — bcrypt verify/hash, JWT encode/decode
-- `ticket_state_machine.py` — **single** status enforcement point
+- `ticket_state_machine.py` — **single** status enforcement point. A refused transition can be explained in plain words (`explain_transition`); the allowed transitions are unchanged
+- `ticket_service.py` — the ticket operations shared by the REST routes and the MCP tools
+- `pending_actions.py` — stores a proposed write and applies it only for the same user and conversation
+- `assistant/` — routing, Gemini client, grounded answers, the tool loop, and short conversation memory
+- `rag/` — chunking, local embeddings, Chroma, and hybrid retrieval
+- `app/mcp/server.py` — the stdio MCP server. It reads `MCP_USER_ID` and `MCP_CONVERSATION_ID` from the environment the backend sets. The model cannot pass either
 
 ### Auth & authorization
 
 - `get_current_user` dependency on all protected routes
-- `require_admin` dependency on user create/update
+- `require_admin` dependency on user create, update, and delete
 - `created_by` always from JWT, never request body
+- Ticket reads and writes, on the REST routes and the MCP tools, allow an admin, the creator, or the assignee. Everyone else gets 404
 
 ### User onboarding
 
 - First startup: seed creates default admin (`admin@admin.com` / `admin`)
-- Post-login: admin creates/edits users via API; passwords bcrypt-hashed server-side
+- Post-login: admin creates, edits, and deletes users via the API. Passwords are bcrypt-hashed server-side
+- Delete is refused for the caller's own account, and for a user who created a ticket or a comment
+
+## Assistant
+
+- A how-to question is answered from the knowledge base. The model may cite only chunks that were retrieved
+- A ticket question goes to Gemini with the MCP tool list. `confirm_action` and `cancel_action` are not offered. The user confirms through `POST /api/assistant/actions/{id}`, or by typing yes or no
+- One change is proposed per question. A status the lifecycle does not allow is refused before a proposal exists, and the reply names the allowed steps
+- The last 8 turns are kept in the backend process, keyed by user and conversation, for 2 hours. They are lost on restart and are not shared between workers
 
 ## Database Design
 
-See [data-model.md](./data-model.md). Three tables with PostgreSQL enums and FK constraints.
+See [data-model.md](./data-model.md). Tables: `users`, `tickets`, `comments`, `pending_actions`, with PostgreSQL enums and foreign keys.
 
 ## Validation Strategy
 
@@ -109,5 +130,5 @@ Backend returns `{ error, message, details, ...extra }`. Frontend `apiFetch` thr
 
 See [test-strategy.md](./test-strategy.md).
 
-- Backend: **45** integration tests on real PostgreSQL
-- Frontend: **14** Vitest component tests + manual Docker walkthrough
+- Backend: **256** tests on real PostgreSQL (integration plus unit). A test never calls Gemini unless it installs a fake client
+- Frontend: **28** Vitest component tests + manual Docker walkthrough
