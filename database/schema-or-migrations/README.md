@@ -5,6 +5,7 @@ Alembic manages schema migrations. **Source of truth:** `src/backend/alembic/ver
 | Revision | File | Description |
 |----------|------|-------------|
 | `001` | `001_initial_schema.py` | `users`, `tickets`, `comments` tables + PostgreSQL enums |
+| `002` | `002_priority_label_and_pending_actions.py` | `tickets.priority_label` (P1–P4) and `pending_actions` |
 
 ## Run migrations
 

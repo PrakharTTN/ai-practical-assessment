@@ -87,7 +87,7 @@ Title search uses `ILIKE` on `title` column (no separate index for assessment sc
 ## Migrations
 
 Alembic migrations live in `src/backend/alembic/versions/`.
-Initial migration: `001_initial_schema.py`
+Initial migration: `001_initial_schema.py`. `002_priority_label_and_pending_actions.py` adds `tickets.priority_label` and the `pending_actions` table.
 
 ## Seed Data
 

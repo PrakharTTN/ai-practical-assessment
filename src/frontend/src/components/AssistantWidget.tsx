@@ -1,6 +1,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { askAssistant, decideAction } from "../api/assistant";
 import { ApiError } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import type { AssistantProposal, AssistantReply, PersonChoice } from "../types/api";
 
 type Message =
@@ -15,7 +16,7 @@ type Message =
   | { id: number; role: "notice"; text: string }
   | { id: number; role: "error"; text: string };
 
-const WELCOME = "Welcome to the AI assistant. How can I help you?";
+const WELCOME = "Hi! I can help with your tickets and support how-to. What would you like to know?";
 // A fast reply feels scripted. Hold the answer until at least a second has passed.
 // Tests skip the wait; Vitest sets VITEST.
 const REPLY_PAUSE_MS = import.meta.env.VITEST ? 0 : 1000;
@@ -24,14 +25,41 @@ const UNAVAILABLE = "I couldn't get an answer just now. Please try again.";
 const YES_WORDS = new Set(["yes", "y", "confirm"]);
 const NO_WORDS = new Set(["no", "n", "cancel"]);
 
-function FaceIcon() {
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function AssistantAvatarIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none" />
-      <circle cx="15" cy="10" r="1" fill="currentColor" stroke="none" />
-      <path d="M8.5 14.2c1.1 1.5 5.9 1.5 7 0" strokeLinecap="round" />
+      <path
+        d="M12 3a5 5 0 0 1 5 5v1a5 5 0 1 1-10 0V8a5 5 0 0 1 5-5z"
+        strokeLinecap="round"
+      />
+      <path d="M6.5 18.5c1.2-2.5 3.4-3.5 5.5-3.5s4.3 1 5.5 3.5" strokeLinecap="round" />
+      <circle cx="12" cy="9" r="1.25" fill="currentColor" stroke="none" />
     </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function TypingIndicator() {
+  return (
+    <div className="chat-typing" aria-label="Assistant is typing">
+      <span />
+      <span />
+      <span />
+    </div>
   );
 }
 
@@ -54,6 +82,8 @@ function pauseFrom(started: number): Promise<void> {
 }
 
 export function AssistantWidget() {
+  const { user } = useAuth();
+  const userInitials = user ? initialsFromName(user.name) : "You";
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -160,9 +190,25 @@ export function AssistantWidget() {
   return (
     <>
       {open && (
+        <button
+          type="button"
+          className="chat-backdrop"
+          aria-label="Close assistant"
+          onClick={() => setOpen(false)}
+        />
+      )}
+      {open && (
         <section className="chat-widget" role="dialog" aria-label="AI assistant">
           <header className="chat-widget-header">
-            <h2>AI assistant</h2>
+            <div className="chat-widget-brand">
+              <span className="chat-widget-logo" aria-hidden="true">
+                <AssistantAvatarIcon />
+              </span>
+              <div>
+                <h2>Support assistant</h2>
+                <p>Tickets, policy, and team lookups</p>
+              </div>
+            </div>
             <button
               type="button"
               className="chat-widget-close"
@@ -175,19 +221,19 @@ export function AssistantWidget() {
 
           <div className="chat-thread" aria-live="polite">
             <div className="chat-row chat-row-assistant">
-              <span className="chat-avatar" aria-hidden="true">
-                <FaceIcon />
+              <span className="chat-avatar chat-avatar-assistant" aria-hidden="true">
+                <AssistantAvatarIcon />
               </span>
-              <div className="chat-message chat-message-assistant">{WELCOME}</div>
+              <div className="chat-bubble chat-message chat-message-assistant">{WELCOME}</div>
             </div>
 
             {messages.map((m) => {
               if (m.role === "user") {
                 return (
                   <div key={m.id} className="chat-row chat-row-user">
-                    <div className="chat-message chat-message-user">{m.text}</div>
+                    <div className="chat-bubble chat-message chat-message-user">{m.text}</div>
                     <span className="chat-avatar chat-avatar-user" aria-hidden="true">
-                      <FaceIcon />
+                      {userInitials}
                     </span>
                   </div>
                 );
@@ -202,10 +248,10 @@ export function AssistantWidget() {
               if (m.role === "notice") {
                 return (
                   <div key={m.id} className="chat-row chat-row-assistant">
-                    <span className="chat-avatar" aria-hidden="true">
-                      <FaceIcon />
+                    <span className="chat-avatar chat-avatar-assistant" aria-hidden="true">
+                      <AssistantAvatarIcon />
                     </span>
-                    <div className="chat-message chat-message-assistant">{m.text}</div>
+                    <div className="chat-bubble chat-message chat-message-assistant">{m.text}</div>
                   </div>
                 );
               }
@@ -215,10 +261,10 @@ export function AssistantWidget() {
               const isOpen = proposal !== null && openProposal?.pending_id === proposal.pending_id;
               return (
                 <div key={m.id} className="chat-row chat-row-assistant">
-                  <span className="chat-avatar" aria-hidden="true">
-                    <FaceIcon />
+                  <span className="chat-avatar chat-avatar-assistant" aria-hidden="true">
+                    <AssistantAvatarIcon />
                   </span>
-                  <div className="chat-message chat-message-assistant">
+                  <div className="chat-bubble chat-message chat-message-assistant">
                     {replyText(m.reply)}
                     {m.reply.choices.length > 0 && (
                       <div className="chat-choices">
@@ -281,10 +327,12 @@ export function AssistantWidget() {
 
             {sending && (
               <div className="chat-row chat-row-assistant">
-                <span className="chat-avatar" aria-hidden="true">
-                  <FaceIcon />
+                <span className="chat-avatar chat-avatar-assistant" aria-hidden="true">
+                  <AssistantAvatarIcon />
                 </span>
-                <div className="chat-message chat-message-pending">One moment…</div>
+                <div className="chat-bubble chat-message chat-message-pending">
+                  <TypingIndicator />
+                </div>
               </div>
             )}
             <div ref={endRef} />
@@ -311,13 +359,18 @@ export function AssistantWidget() {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask a question…"
+              placeholder="Ask about a ticket, a person, or support policy…"
               maxLength={1000}
               rows={2}
               disabled={sending}
             />
-            <button type="submit" className="btn btn-primary" disabled={sending || !draft.trim()}>
-              {sending ? "…" : "Send"}
+            <button
+              type="submit"
+              className="chat-send"
+              disabled={sending || !draft.trim()}
+              aria-label="Send"
+            >
+              <SendIcon />
             </button>
           </form>
         </section>
@@ -325,12 +378,18 @@ export function AssistantWidget() {
 
       <button
         type="button"
-        className="chat-launcher"
+        className={`chat-launcher${open ? " chat-launcher-open" : ""}`}
         aria-label={open ? "Close assistant" : "Open assistant"}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <FaceIcon />
+        {open ? (
+          <span className="chat-launcher-close" aria-hidden="true">
+            ×
+          </span>
+        ) : (
+          <AssistantAvatarIcon />
+        )}
       </button>
     </>
   );

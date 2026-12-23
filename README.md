@@ -161,15 +161,26 @@ pytest tests/backend -v
 cd src/frontend && npm test
 ```
 
-See [test-results.md](./test-results.md) for latest run (**165** backend + **23** frontend tests passed).
+See [test-results.md](./test-results.md) for the latest recorded run (**256** backend + **28** frontend tests).
 
 ## Features
 
 - JWT authentication with session restore (`/api/auth/me`)
 - Ticket CRUD, comments, status state machine, CSV export
-- Search/filter on ticket list
+- Search/filter on ticket list; a ticket is visible to an admin, its creator, or its assignee
 - Admin team management: create, edit, and delete users at `/users`
+- Floating **Support assistant**: answers how-to questions from the knowledge base, and reads or proposes ticket changes as the signed-in user. A change is saved only after you confirm it
 - Docker Compose full stack for local verification
+
+### Support assistant (C2)
+
+Floating **Support assistant** on the ticket list: ticket lookups, assignee proposals with confirm/cancel, and knowledge-base answers.
+
+![Support assistant — assignee proposal ready to confirm](./docs/screenshots/Chat1.png)
+
+![Support assistant — lifecycle how-to from the knowledge base](./docs/screenshots/Chat2.png)
+
+More screenshots and capture notes: [`docs/screenshots/`](./docs/screenshots/).
 
 ## Environment Variables
 
@@ -179,6 +190,10 @@ Copy `.env.example` to `.env` and adjust placeholders locally. Never commit `.en
 |----------|---------|
 | `DATABASE_URL` | PostgreSQL connection (use host `postgres` in Docker, `localhost` when running backend natively) |
 | `JWT_SECRET` | Signing key for auth tokens (placeholder in example) |
+| `GEMINI_API_KEY` | Gemini key for the assistant. Empty means ticket tools and grounded answers are unavailable; the API still responds |
+| `GEMINI_MODEL` | Gemini model name. Default `gemini-3.5-flash-lite` |
+| `KNOWLEDGE_BASE_DIR` | Markdown knowledge pack. Default `data/support_assistant_rag_knowledge_base` |
+| `CHROMA_PATH` | Vector index directory. Default `data/chroma` (named volume `/data/chroma` in Docker) |
 | `VITE_API_URL` | Frontend → backend URL (`http://localhost:8000` for browser) |
 
 ## Documentation

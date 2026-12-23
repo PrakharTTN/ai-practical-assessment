@@ -8,6 +8,18 @@ import type { AssistantReply } from "../types/api";
 import { AssistantWidget } from "./AssistantWidget";
 
 vi.mock("../api/assistant", () => ({ askAssistant: vi.fn(), decideAction: vi.fn() }));
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => ({
+    user: { id: 1, name: "Test Agent", email: "agent@example.com", role: "agent" as const },
+    token: "t",
+    isAuthenticated: true,
+    isAdmin: false,
+    loading: false,
+    login: vi.fn(),
+    logout: vi.fn(),
+    refreshUser: vi.fn(),
+  }),
+}));
 const mockedAsk = vi.mocked(askAssistant);
 const mockedDecide = vi.mocked(decideAction);
 
@@ -70,7 +82,7 @@ describe("AssistantWidget", () => {
     openChat();
 
     expect(screen.getByRole("dialog", { name: "AI assistant" })).toBeInTheDocument();
-    expect(screen.getByText("Welcome to the AI assistant. How can I help you?")).toBeInTheDocument();
+    expect(screen.getByText(/What would you like to know/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /illustrative P1/ })).not.toBeInTheDocument();
   });
 

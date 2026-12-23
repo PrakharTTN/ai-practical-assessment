@@ -2,7 +2,9 @@
 
 ## Summary
 
-Full-stack Support Ticket Management System built with FastAPI, PostgreSQL, and React. Delivers JWT auth, ticket CRUD with enforced status state machine, comments, CSV export, admin user onboarding, and a polished UI. Includes 45 backend integration tests on real PostgreSQL and 14 frontend component tests.
+Full-stack Support Ticket Management System built with FastAPI, PostgreSQL, and React. Delivers JWT auth, ticket CRUD with an enforced status state machine, comments, CSV export, admin user management, and a knowledge assistant that can read tickets and propose changes for the signed-in user. Includes 256 backend tests on real PostgreSQL and 28 frontend component tests.
+
+README screenshots: `docs/screenshots/Chat1.png`, `Chat2.png`.
 
 ## Features Implemented
 
@@ -14,7 +16,9 @@ Full-stack Support Ticket Management System built with FastAPI, PostgreSQL, and 
 
 ### Enhancements
 - Default admin on first startup (`admin@admin.com` / `admin`)
-- Admin Team page: create and edit users (admin/support roles)
+- Admin Team page: create, edit, and delete users (admin/support roles)
+- Knowledge assistant: retrieval with citation checks, a floating chat panel, MCP ticket tools, and confirmation before any write
+- A ticket is visible to an admin, its creator, or its assignee
 - Professional login and app shell styling
 - Docker Compose full stack (postgres + backend + frontend)
 - OpenAPI docs at `/docs`
@@ -26,20 +30,21 @@ Full-stack Support Ticket Management System built with FastAPI, PostgreSQL, and 
 | Backend | FastAPI routers, SQLAlchemy models, Alembic migration, bcrypt + JWT |
 | State machine | Single service module; not duplicated in routers |
 | Frontend | React Router, AuthContext with `/api/auth/me`, Vitest tests |
-| AuthZ | `require_admin` on user create/update |
+| AuthZ | `require_admin` on user create, update, and delete. Ticket access: admin, creator, or assignee |
+| Assistant | Gemini for grounded answers and tool calls. MCP stdio server per question. Writes wait in `pending_actions` |
 
 ## Database Changes
 
-- Tables: `users`, `tickets`, `comments`
+- Tables: `users`, `tickets`, `comments`, `pending_actions`
 - PostgreSQL enums: `user_role`, `ticket_priority`, `ticket_status`
-- Migration: `001_initial_schema.py`
+- Migrations: `001_initial_schema.py`, `002_priority_label_and_pending_actions.py` (`tickets.priority_label`)
 - Seed: idempotent; default admin + sample agent, tickets, comments
 
 ## Testing Done
 
-- `pytest tests/backend` — 45 passed (real PostgreSQL)
-- `npm test` — 14 passed (Vitest + RTL)
-- Manual Docker + browser verification (user confirmed)
+- `pytest tests/backend` — 256 passed (real PostgreSQL; the model is faked)
+- `npm test` — 28 component tests (Vitest + RTL)
+- Manual Docker + browser verification (user confirmed the assistant and user delete)
 
 ## AI Usage Summary
 
@@ -49,12 +54,14 @@ Cursor Agent with project rules, milestone plan, and skills (`docker-up-local`, 
 
 - Frontend: http://localhost:5173
 - API docs: http://localhost:8000/docs
-- Login as `admin@admin.com` / `admin` → Tickets, Team, export, status workflow
+- Login as `admin@admin.com` / `admin` → Tickets, Team, export, status workflow, and the chat button
 
 ## Known Limitations
 
-- No delete user/ticket/comment endpoints
+- No delete ticket or comment endpoints
 - No role-based ticket transition restrictions
+- Conversation memory is in the backend process: it is lost on restart and is not shared between workers
+- The 40-question retrieval set has not been scored against the live Gemini model
 - No E2E browser automation suite
 - Dev credentials in seed docs only — not production-safe
 

@@ -416,10 +416,10 @@ Breakdown of the 44 new backend tests: `tests/backend/unit/test_grounded_answer.
 - `EvidenceChunk` gained `chunk_id` (`"<source>:<index>"`) so citations can be checked.
 - Known limit: validation proves a citation points at a retrieved chunk, not that the chunk supports the sentence.
 
-### Assistant API and chat page
+### Assistant API and chat UI
 
 - `POST /api/assistant/ask` (JWT, any authenticated user); contract in `api-contract.md`.
-- `/assistant` page with starter questions, answer status badge, retrieval settings, and every retrieved chunk with similarity and keyword scores; cited chunks are marked. Documented in `ui-flow.md`.
+- Phase 3 originally shipped a dedicated `/assistant` debug page; the product UI is now the **floating Support assistant** on protected pages (`AssistantWidget`). Documented in `ui-flow.md`.
 - Verified against the Docker stack: no token gives 401; the agent user gets evidence with `llm_not_configured`; the weather question returns no evidence and the abstention without needing a key.
 
 ### Environment notes
@@ -435,3 +435,19 @@ Breakdown of the 44 new backend tests: `tests/backend/unit/test_grounded_answer.
 - This is one smoke check, not an evaluation. The real-model results across the 40-case eval set have not been measured yet.
 
 - Model switched to `gemini-3.5-flash-lite` (lightest current model; free tier). Same three smoke questions give the same outcomes.
+
+---
+
+## C2 — ticket tools, memory, and user delete (2026-12-16)
+
+| Field | Value |
+|-------|-------|
+| **Backend outcome** | **256 passed**, 0 failed, against PostgreSQL. Run from the repo venv after the six commits on `feature/c2-ai-assistant` |
+| **Frontend outcome** | **28** Vitest cases in the suite (14 chat-panel cases plus the earlier auth, error, and status tests). Not re-run on this date |
+| **Live model** | Used in the running stack by the user. The automated tests still replace Gemini with a fake |
+
+What the new tests cover: MCP tools and the confirmation gate, the assistant tool loop, name lookup, conversation memory, the plain-words status refusal, priority-label sync, and admin user delete (including the refusal when the user created a ticket).
+
+The earlier sections above record the counts at the time they were written. 256 and 28 are the current totals.
+
+**Reviewer screenshots:** README embeds `docs/screenshots/Chat1.png` and `Chat2.png` (see [docs/screenshots/README.md](./docs/screenshots/README.md)).

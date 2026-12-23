@@ -106,7 +106,7 @@ App shell uses card-based panels, data tables, and consistent styling with the l
 
 ## Knowledge Assistant Flow
 
-1. The bottom-right button opens the panel. It starts with "Welcome to the AI assistant. How can I help you?"
+1. The bottom-right button opens the panel over a dimmed backdrop. The header shows **Support assistant**; the first message explains tickets and how-to help
 2. User types a question (Enter sends, Shift+Enter adds a line) → `POST /api/assistant/ask`
 3. The panel shows only the reply, as a chat message. Document names, citations, and similarity scores stay on the server and are not shown
 4. The chat keeps the last 8 turns of each conversation for up to 2 hours, so a follow-up such as "who is it assigned to?" can refer to the ticket just discussed. Knowledge-base answers come only from the knowledge pack. Memory is lost when the backend restarts

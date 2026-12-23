@@ -4,6 +4,8 @@
 
 A support ticket management web app: agents and admins log in, manage tickets through a fixed lifecycle (`open` → `in_progress` → `resolved` → `closed`, with `cancelled` branches), add comments, export their own tickets as CSV, and (for admins) onboard team members. Backend enforces the state machine; frontend only shows valid next actions.
 
+**C2 extension:** a floating **Support assistant** answers policy/how-to from a local RAG knowledge pack and uses MCP ticket tools (as the signed-in user) with a confirmation gate before any write.
+
 ## How I Used AI (across the lifecycle)
 
 1. **Analysis** — Scoped the assessment brief into requirements, acceptance criteria, and a 7-milestone plan
