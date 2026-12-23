@@ -8,13 +8,49 @@ Browser (React/Vite :5173)
     ▼
 FastAPI (:8000)
     │                         │
-    │  SQLAlchemy             │  one question
+    │  SQLAlchemy             │  assistant/ask
     ▼                         ▼
-PostgreSQL (:5432)     Assistant
-                       │  how-to  → Chroma (local embeddings) → Gemini, citations checked in code
-                       │  tickets → Gemini function calls → MCP stdio server
-                       │            identity is the signed-in user, set by the backend
-                       └  a write is a pending_action until the user confirms it
+PostgreSQL (:5432)     orchestrator → MCP or RAG → response / pending action
+```
+
+```mermaid
+flowchart LR
+  subgraph client [Browser]
+    UI[React SPA]
+    Asst[Support assistant]
+  end
+  subgraph api [FastAPI]
+    SM[State machine]
+    RAG[Hybrid RAG]
+    MCP[MCP ticket tools]
+  end
+  DB[(PostgreSQL)]
+  UI --> api
+  Asst --> RAG
+  Asst --> MCP
+  api --> DB
+```
+
+Question → response (or confirmable action):
+
+```mermaid
+flowchart TB
+  Q([User question]) --> O[Assistant orchestrator]
+  O --> HI{Greeting?}
+  HI -->|yes| R1([Response · chat])
+  HI -->|no| TP[Gemini tool pass]
+  TP -->|MCP used| LIVE[MCP · PostgreSQL]
+  LIVE --> R2([Response · live ticket data])
+  LIVE --> P{Write proposed?}
+  P -->|yes| A[[Confirm or cancel action]]
+  A -->|confirmed| R3([Response · change applied])
+  A -->|cancelled| R4([Response · cancelled])
+  P -->|no| R2
+  TP -->|no tools| TA{Ticket action wording?}
+  TA -->|yes| R7([Response · model reply, not FAQ])
+  TA -->|no| KB[Hybrid RAG · Chroma]
+  KB --> R5([Response · KB answer + citations])
+  KB -->|weak evidence| R6([Response · abstain or tool fallback])
 ```
 
 - **Frontend:** SPA with React Router; auth token in `sessionStorage`; profile via `/api/auth/me`. The assistant is a panel on every protected page, not its own route
